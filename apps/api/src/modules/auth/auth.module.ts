@@ -5,7 +5,11 @@ import { PassportModule } from '@nestjs/passport';
 import type { Env } from '../../config/env.validation.js';
 import { AuthController } from './auth.controller.js';
 import { AuthService } from './auth.service.js';
+import { DevLoginGuard } from './guards/dev-login.guard.js';
 import { JwtAuthGuard } from './guards/jwt-auth.guard.js';
+import { GoogleOAuthClient } from './oauth/google-oauth.client.js';
+import { OAuthStateService } from './oauth/oauth-state.service.js';
+import { OneTimeCodeStore } from './oauth/one-time-code.store.js';
 
 @Module({
   imports: [
@@ -19,7 +23,7 @@ import { JwtAuthGuard } from './guards/jwt-auth.guard.js';
     }),
   ],
   controllers: [AuthController],
-  providers: [AuthService, JwtAuthGuard],
+  providers: [AuthService, JwtAuthGuard, DevLoginGuard, GoogleOAuthClient, OAuthStateService, OneTimeCodeStore],
   // JwtModule se reexporta para que JwtAuthGuard resuelva JwtService en otros módulos.
   exports: [AuthService, JwtAuthGuard, JwtModule],
 })
