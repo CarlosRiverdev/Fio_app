@@ -86,18 +86,25 @@ enum BackupStatus {
 // -----------------------------------------------------------------------------
 
 model Business {
-  id        String  @id @default(uuid()) @db.Uuid
-  name      String  @db.VarChar(120)
-  ownerName String? @db.VarChar(120)
-  phone     String? @db.VarChar(20) // E.164
-  address   String? @db.VarChar(255)
-  currency  String  @default("COP") @db.Char(3) // ISO 4217
-  timezone  String  @default("America/Bogota") @db.VarChar(64)
-  locale    String  @default("es-CO") @db.VarChar(10)
+  id               String  @id @default(uuid()) @db.Uuid
+  name             String  @db.VarChar(120)
+  ownerName        String? @db.VarChar(120)
+  /// Logo comprimido en cliente (<= 256x256, <= 300 KB) como data URL
+  /// `data:image/(png|jpeg|webp);base64,...`. Etapa futura: mover a object storage.
+  logoUrl          String? @db.Text
+  /// Teléfono WhatsApp del negocio, mismo formato que Client: código + dígitos.
+  phoneCountryCode String? @db.VarChar(5) // ej. "+591"
+  phoneNumber      String? @db.VarChar(20) // sólo dígitos, sin código de país
+  address          String? @db.VarChar(255)
+  /// 'Bs.' | 'MXN' | 'USD' (ver CURRENCIES en @fio/shared)
+  currency         String  @default("Bs.") @db.Char(3)
+  timezone         String  @default("America/La_Paz") @db.VarChar(64)
+  locale           String  @default("es-BO") @db.VarChar(10)
 
   // Política de crédito por defecto
-  defaultCreditLimit Decimal @default(0) @db.Decimal(12, 2) // 0 = sin límite
-  defaultTermDays    Int     @default(15)
+  /// null = sin límite. Si existe, siempre > 0.
+  defaultCreditLimit Decimal? @db.Decimal(12, 2)
+  defaultTermDays    Int      @default(7)
 
   // Configuración de alertas
   alertsEnabled      Boolean @default(true)
@@ -125,21 +132,31 @@ model Business {
   backups       BackupLog[]
 }
 
+/// Onboarding en 2 pasos (decisión): `businessId` es NULL hasta completar
+/// "Tu negocio en 20 segundos". `needsOnboarding = businessId IS NULL`; no se
+/// agrega un flag redundante que pueda desincronizarse. Ninguna tabla usa FK
+/// compuesta hacia User (Fio/Payment.createdBy apuntan sólo a User.id), y en
+/// PostgreSQL los NULL son distintos en @@unique([businessId, id]), así que el
+/// aislamiento multi-tenant no cambia.
 model User {
   id               String    @id @default(uuid()) @db.Uuid
-  businessId       String    @db.Uuid
+  businessId       String?   @db.Uuid
   name             String    @db.VarChar(120)
   email            String    @db.VarChar(254)
-  passwordHash     String    @db.VarChar(255) // Argon2id
+  /// `sub` de Google (OpenID Connect).
+  googleId         String?   @unique @db.VarChar(255)
+  avatarUrl        String?   @db.VarChar(1024)
+  /// Argon2id. NULL para cuentas creadas con Google (acceso sin contraseña).
+  passwordHash     String?   @db.VarChar(255)
   role             UserRole  @default(OWNER)
   isActive         Boolean   @default(true)
   lastLoginAt      DateTime? @db.Timestamptz(3)
-  /// Hash del refresh token vigente (rotación)
+  /// SHA-256 del refresh token vigente (rotación; NULL = sesión cerrada)
   refreshTokenHash String?   @db.VarChar(255)
   createdAt        DateTime  @default(now()) @db.Timestamptz(3)
   updatedAt        DateTime  @updatedAt @db.Timestamptz(3)
 
-  business Business  @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  business Business? @relation(fields: [businessId], references: [id], onDelete: Cascade)
   fios     Fio[]     @relation("FioCreatedBy")
   payments Payment[] @relation("PaymentCreatedBy")
 

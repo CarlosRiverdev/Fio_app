@@ -23,7 +23,7 @@ export class VoiceAiRateLimitGuard implements CanActivate {
   canActivate(context: ExecutionContext): boolean {
     const http = context.switchToHttp();
     const businessId = http.getRequest<AuthenticatedRequest>().user?.businessId;
-    if (!businessId) return true; // sin tenant ya lo rechaza JwtAuthGuard
+    if (!businessId) return true; // sin tenant: @CurrentBusinessId() responde 403
 
     const now = Date.now();
     this.prune(now);
