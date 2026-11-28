@@ -1,0 +1,18 @@
+{
+  "name": "fio-app",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Gestión de fíos (créditos de mostrador) — monorepo",
+  "packageManager": "pnpm@12.5.1",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "dev": "pnpm --filter @fio/shared build && pnpm --parallel --filter mobile-web --filter api --filter @fio/shared dev",
+    "build": "pnpm --filter @fio/shared build && pnpm --filter mobile-web --filter api build",
+    "lint": "pnpm -r --if-present lint",
+    "typecheck": "pnpm --filter @fio/shared build && pnpm -r --if-present typecheck",
+    "db:up": "docker compose up -d postgres",
+    "db:down": "docker compose down"
+  }
+}
