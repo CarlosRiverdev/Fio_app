@@ -1,0 +1,337 @@
+// =============================================================================
+// Fío App — esquema de datos
+// Reglas no negociables:
+//  - Multi-tenant estricto: toda entidad de negocio lleva `businessId` indexado
+//    y las relaciones hijas usan FK compuesta (businessId, id) para que sea
+//    IMPOSIBLE (a nivel BD) asociar un fío/abono a un cliente de otro negocio.
+//  - Dinero: Decimal(12, 2). Prohibido Float.
+//  - Idempotencia: @@unique([businessId, idempotencyKey]) en fíos y abonos.
+//  - Trazabilidad: createdAt, updatedAt, origin (MANUAL | AI_VOICE).
+// =============================================================================
+
+generator client {
+  provider               = "prisma-client"
+  output                 = "../src/generated/prisma"
+  moduleFormat           = "esm"
+  importFileExtension    = "js"
+  generatedFileExtension = "ts"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+// -----------------------------------------------------------------------------
+// Enums (espejo de @fio/shared)
+// -----------------------------------------------------------------------------
+
+enum UserRole {
+  OWNER
+  MANAGER
+}
+
+enum MovementOrigin {
+  MANUAL
+  AI_VOICE
+}
+
+enum PaymentMethod {
+  CASH
+  TRANSFER_QR
+  OTHER
+}
+
+enum FioStatus {
+  OPEN // con saldo pendiente
+  PAID // saldado
+  VOIDED // anulado (no se borra: auditoría)
+}
+
+enum NotificationChannel {
+  PUSH_LOCAL
+  WHATSAPP
+  IN_APP
+}
+
+enum NotificationType {
+  DUE_SOON
+  OVERDUE
+  LIMIT_REACHED
+  PAYMENT_RECEIVED
+  BACKUP_OK
+  BACKUP_FAILED
+}
+
+enum NotificationStatus {
+  PENDING
+  SENT
+  FAILED
+  READ
+}
+
+enum TemplateKind {
+  REMINDER
+  OVERDUE
+  PAYMENT_THANKS
+  CUSTOM
+}
+
+enum BackupStatus {
+  SUCCESS
+  FAILED
+}
+
+// -----------------------------------------------------------------------------
+// Tenant
+// -----------------------------------------------------------------------------
+
+model Business {
+  id        String  @id @default(uuid()) @db.Uuid
+  name      String  @db.VarChar(120)
+  ownerName String? @db.VarChar(120)
+  phone     String? @db.VarChar(20) // E.164
+  address   String? @db.VarChar(255)
+  currency  String  @default("COP") @db.Char(3) // ISO 4217
+  timezone  String  @default("America/Bogota") @db.VarChar(64)
+  locale    String  @default("es-CO") @db.VarChar(10)
+
+  // Política de crédito por defecto
+  defaultCreditLimit Decimal @default(0) @db.Decimal(12, 2) // 0 = sin límite
+  defaultTermDays    Int     @default(15)
+
+  // Configuración de alertas
+  alertsEnabled      Boolean @default(true)
+  alertDaysBeforeDue Int     @default(2)
+  alertLimitPercent  Int     @default(80) // avisar al alcanzar X% del límite
+  dailySummaryHour   Int? // 0-23, null = desactivado
+
+  // Respaldo Google Drive (OAuth 2.0). Token cifrado AES-256-GCM (iv:tag:cipher en base64).
+  googleAccountEmail    String?       @db.VarChar(254)
+  googleRefreshTokenEnc String?       @db.Text
+  googleDriveFolderId   String?       @db.VarChar(128)
+  lastBackupAt          DateTime?     @db.Timestamptz(3)
+  lastBackupStatus      BackupStatus?
+
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt DateTime @updatedAt @db.Timestamptz(3)
+
+  users         User[]
+  clients       Client[]
+  fios          Fio[]
+  payments      Payment[]
+  notifications Notification[]
+  templates     WhatsappTemplate[]
+  backups       BackupLog[]
+}
+
+model User {
+  id               String    @id @default(uuid()) @db.Uuid
+  businessId       String    @db.Uuid
+  name             String    @db.VarChar(120)
+  email            String    @db.VarChar(254)
+  passwordHash     String    @db.VarChar(255) // Argon2id
+  role             UserRole  @default(OWNER)
+  isActive         Boolean   @default(true)
+  lastLoginAt      DateTime? @db.Timestamptz(3)
+  /// Hash del refresh token vigente (rotación)
+  refreshTokenHash String?   @db.VarChar(255)
+  createdAt        DateTime  @default(now()) @db.Timestamptz(3)
+  updatedAt        DateTime  @updatedAt @db.Timestamptz(3)
+
+  business Business  @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  fios     Fio[]     @relation("FioCreatedBy")
+  payments Payment[] @relation("PaymentCreatedBy")
+
+  @@unique([email]) // login global por email
+  @@unique([businessId, id])
+  @@index([businessId])
+}
+
+// -----------------------------------------------------------------------------
+// Clientes
+// -----------------------------------------------------------------------------
+
+model Client {
+  id               String   @id @default(uuid()) @db.Uuid
+  businessId       String   @db.Uuid
+  name             String   @db.VarChar(120)
+  /// Normalizado (minúsculas, sin tildes) para búsqueda y matching por voz.
+  nameNormalized   String   @db.VarChar(120)
+  phoneCountryCode String?  @db.VarChar(5) // ej. "+57"
+  phoneNumber      String?  @db.VarChar(20) // sólo dígitos
+  /// null = usa Business.defaultCreditLimit
+  creditLimit      Decimal? @db.Decimal(12, 2)
+  /// null = usa Business.defaultTermDays
+  termDays         Int?
+  notes            String?  @db.Text
+  isActive         Boolean  @default(true)
+
+  /// Saldo desnormalizado (suma fíos abiertos - abonos). Se actualiza en la
+  /// misma transacción que cada movimiento; permite dashboard < 500 ms.
+  balance        Decimal   @default(0) @db.Decimal(12, 2)
+  /// Vencimiento más antiguo con saldo (para semáforo OVERDUE/PENDING).
+  oldestDueDate  DateTime? @db.Date
+  lastMovementAt DateTime? @db.Timestamptz(3)
+
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt DateTime @updatedAt @db.Timestamptz(3)
+
+  business      Business       @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  fios          Fio[]
+  payments      Payment[]
+  notifications Notification[]
+
+  @@unique([businessId, id]) // destino de FKs compuestas (aislamiento)
+  @@unique([businessId, phoneCountryCode, phoneNumber])
+  @@index([businessId, isActive, nameNormalized]) // listado/búsqueda
+  @@index([businessId, isActive, balance(sort: Desc)]) // top deudores
+  @@index([businessId, oldestDueDate]) // vencidos / por vencer
+}
+
+// -----------------------------------------------------------------------------
+// Movimientos
+// -----------------------------------------------------------------------------
+
+model Fio {
+  id              String         @id @default(uuid()) @db.Uuid
+  businessId      String         @db.Uuid
+  clientId        String         @db.Uuid
+  createdById     String?        @db.Uuid
+  amount          Decimal        @db.Decimal(12, 2)
+  /// Saldo pendiente de este fío (amount - abonos aplicados).
+  balance         Decimal        @db.Decimal(12, 2)
+  description     String?        @db.VarChar(500)
+  dueDate         DateTime?      @db.Date
+  status          FioStatus      @default(OPEN)
+  origin          MovementOrigin @default(MANUAL)
+  idempotencyKey  String         @db.Uuid
+  /// Transcripción que originó el movimiento (sólo texto, nunca audio).
+  voiceTranscript String?        @db.VarChar(1000)
+  voidedAt        DateTime?      @db.Timestamptz(3)
+  voidReason      String?        @db.VarChar(255)
+  createdAt       DateTime       @default(now()) @db.Timestamptz(3)
+  updatedAt       DateTime       @updatedAt @db.Timestamptz(3)
+
+  business    Business            @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  client      Client              @relation(fields: [businessId, clientId], references: [businessId, id], onDelete: Restrict)
+  createdBy   User?               @relation("FioCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+  allocations PaymentAllocation[]
+
+  @@unique([businessId, idempotencyKey])
+  @@unique([businessId, id])
+  @@index([businessId, clientId, createdAt(sort: Desc)]) // historial del cliente
+  @@index([businessId, status, dueDate]) // vencimientos / alertas
+  @@index([businessId, createdAt(sort: Desc)]) // dashboard / reportes por fecha
+}
+
+model Payment {
+  id              String         @id @default(uuid()) @db.Uuid
+  businessId      String         @db.Uuid
+  clientId        String         @db.Uuid
+  createdById     String?        @db.Uuid
+  amount          Decimal        @db.Decimal(12, 2)
+  method          PaymentMethod  @default(CASH)
+  note            String?        @db.VarChar(500)
+  origin          MovementOrigin @default(MANUAL)
+  idempotencyKey  String         @db.Uuid
+  voiceTranscript String?        @db.VarChar(1000)
+  voidedAt        DateTime?      @db.Timestamptz(3)
+  voidReason      String?        @db.VarChar(255)
+  createdAt       DateTime       @default(now()) @db.Timestamptz(3)
+  updatedAt       DateTime       @updatedAt @db.Timestamptz(3)
+
+  business    Business            @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  client      Client              @relation(fields: [businessId, clientId], references: [businessId, id], onDelete: Restrict)
+  createdBy   User?               @relation("PaymentCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+  allocations PaymentAllocation[]
+
+  @@unique([businessId, idempotencyKey])
+  @@unique([businessId, id])
+  @@index([businessId, clientId, createdAt(sort: Desc)])
+  @@index([businessId, createdAt(sort: Desc)])
+  @@index([businessId, method, createdAt])
+}
+
+/// Aplicación de un abono a fíos concretos (FIFO por vencimiento).
+model PaymentAllocation {
+  id         String   @id @default(uuid()) @db.Uuid
+  businessId String   @db.Uuid
+  paymentId  String   @db.Uuid
+  fioId      String   @db.Uuid
+  amount     Decimal  @db.Decimal(12, 2)
+  createdAt  DateTime @default(now()) @db.Timestamptz(3)
+
+  payment Payment @relation(fields: [businessId, paymentId], references: [businessId, id], onDelete: Cascade)
+  fio     Fio     @relation(fields: [businessId, fioId], references: [businessId, id], onDelete: Restrict)
+
+  @@unique([paymentId, fioId])
+  @@index([businessId, fioId])
+}
+
+// -----------------------------------------------------------------------------
+// Alertas y mensajería
+// -----------------------------------------------------------------------------
+
+/// Bitácora de alertas/notificaciones (AlertLog). Dedupe por dedupeKey.
+model Notification {
+  id           String              @id @default(uuid()) @db.Uuid
+  businessId   String              @db.Uuid
+  clientId     String?             @db.Uuid
+  type         NotificationType
+  channel      NotificationChannel
+  status       NotificationStatus  @default(PENDING)
+  title        String              @db.VarChar(150)
+  body         String              @db.Text
+  /// Evita alertas duplicadas, ej. "OVERDUE:<fioId>:2026-11-26"
+  dedupeKey    String              @db.VarChar(200)
+  scheduledFor DateTime?           @db.Timestamptz(3)
+  sentAt       DateTime?           @db.Timestamptz(3)
+  readAt       DateTime?           @db.Timestamptz(3)
+  error        String?             @db.VarChar(500)
+  createdAt    DateTime            @default(now()) @db.Timestamptz(3)
+  updatedAt    DateTime            @updatedAt @db.Timestamptz(3)
+
+  business Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  client   Client?  @relation(fields: [businessId, clientId], references: [businessId, id], onDelete: Cascade)
+
+  @@unique([businessId, dedupeKey])
+  @@index([businessId, status, scheduledFor])
+  @@index([businessId, createdAt(sort: Desc)])
+  @@index([businessId, clientId])
+}
+
+model WhatsappTemplate {
+  id         String       @id @default(uuid()) @db.Uuid
+  businessId String       @db.Uuid
+  kind       TemplateKind
+  name       String       @db.VarChar(80)
+  /// Placeholders: {{cliente}}, {{saldo}}, {{negocio}}, {{vencimiento}}
+  body       String       @db.Text
+  isDefault  Boolean      @default(false)
+  createdAt  DateTime     @default(now()) @db.Timestamptz(3)
+  updatedAt  DateTime     @updatedAt @db.Timestamptz(3)
+
+  business Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
+
+  @@unique([businessId, name])
+  @@index([businessId, kind])
+}
+
+// -----------------------------------------------------------------------------
+// Respaldos Google Drive
+// -----------------------------------------------------------------------------
+
+model BackupLog {
+  id          String       @id @default(uuid()) @db.Uuid
+  businessId  String       @db.Uuid
+  status      BackupStatus
+  driveFileId String?      @db.VarChar(128)
+  sizeBytes   Int?
+  error       String?      @db.VarChar(500)
+  createdAt   DateTime     @default(now()) @db.Timestamptz(3)
+
+  business Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
+
+  @@index([businessId, createdAt(sort: Desc)])
+}
