@@ -1,10 +1,10 @@
 apply plugin: 'com.android.application'
 
 android {
-    namespace "com.chambas.app"
+    namespace "com.fioapp.app"
     compileSdk rootProject.ext.compileSdkVersion
     defaultConfig {
-        applicationId "com.chambas.app"
+        applicationId "com.fioapp.app"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
         // CI inyecta -PversionCode / -PversionName desde el tag git (vX.Y.Z).

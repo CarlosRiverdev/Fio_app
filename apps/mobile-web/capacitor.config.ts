@@ -1,7 +1,7 @@
 import type { CapacitorConfig } from '@capacitor/cli'
 
 const config: CapacitorConfig = {
-  appId: 'com.chambas.app',
+  appId: 'com.fioapp.app',
   appName: 'Fío App',
   webDir: 'dist',
   android: {
