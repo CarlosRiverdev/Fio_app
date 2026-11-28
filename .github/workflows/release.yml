@@ -89,9 +89,10 @@ jobs:
       - name: Setup Android SDK
         uses: android-actions/setup-android@v3
 
-      - name: Capacitor sync android
-        working-directory: apps/mobile-web
-        run: npx cap sync android
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools
 
       - name: Decodificar keystore
         env:
