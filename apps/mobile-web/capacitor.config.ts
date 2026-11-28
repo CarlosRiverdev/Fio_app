@@ -20,7 +20,7 @@ const config: CapacitorConfig = {
       statsUrl: '',
     },
     LocalNotifications: {
-      smallIcon: 'ic_stat_icon_config_sample',
+      smallIcon: 'ic_stat_fio',
       iconColor: '#059669',
     },
   },

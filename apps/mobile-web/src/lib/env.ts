@@ -1,6 +1,7 @@
+// `||` (no `??`): en CI una variable no definida llega como cadena vacía.
 export const env = {
-  apiUrl: import.meta.env.VITE_API_URL ?? 'http://localhost:3000/api',
-  otaManifestUrl: import.meta.env.VITE_OTA_MANIFEST_URL ?? '',
+  apiUrl: import.meta.env.VITE_API_URL || 'http://localhost:3000/api',
+  otaManifestUrl: import.meta.env.VITE_OTA_MANIFEST_URL || '',
   /** Versión del bundle web, inyectada en build (CI usa el tag git). */
-  appVersion: import.meta.env.VITE_APP_VERSION ?? '0.0.0-dev',
+  appVersion: import.meta.env.VITE_APP_VERSION || '0.0.0-dev',
 } as const

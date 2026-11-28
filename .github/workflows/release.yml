@@ -33,9 +33,11 @@ jobs:
           TAG="${GITHUB_REF_NAME}"
           VERSION="${TAG#v}"
           IFS='.' read -r MA MI PA <<< "${VERSION%%[-+]*}"
-          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
-          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
-          echo "code=$((MA * 10000 + MI * 100 + PA))" >> "$GITHUB_OUTPUT"
+          {
+            echo "tag=$TAG"
+            echo "version=$VERSION"
+            echo "code=$((MA * 10000 + MI * 100 + PA))"
+          } >> "$GITHUB_OUTPUT"
 
       - name: Setup pnpm
         uses: pnpm/action-setup@v4 # usa "packageManager" de package.json
@@ -57,7 +59,11 @@ jobs:
           VITE_API_URL: ${{ vars.VITE_API_URL }}
           VITE_OTA_MANIFEST_URL: https://github.com/${{ github.repository }}/releases/latest/download/manifest.json
           VITE_APP_VERSION: ${{ steps.ver.outputs.version }}
-        run: pnpm --filter mobile-web build
+        run: |
+          if [ -z "$VITE_API_URL" ]; then
+            echo "::warning::vars.VITE_API_URL no está definida: el APK usará http://localhost:3000/api"
+          fi
+          pnpm --filter mobile-web build
 
       - name: Empaquetar bundle OTA + manifest.json
         id: bundle
@@ -89,13 +95,21 @@ jobs:
       - name: Sincronizar Capacitor (Android)
         run: pnpm --filter mobile-web exec cap sync android
 
-
-      - name: Decodificar keystore
+      - name: Decodificar y validar keystore
         env:
           KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEYSTORE_PASS: ${{ secrets.KEYSTORE_PASS }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASS: ${{ secrets.KEY_PASS }}
         run: |
-          if [ -z "$KEYSTORE_BASE64" ]; then echo "::error::Falta el secret KEYSTORE_BASE64"; exit 1; fi
-          echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/release.keystore"
+          for s in KEYSTORE_BASE64 KEYSTORE_PASS KEY_ALIAS KEY_PASS; do
+            if [ -z "${!s}" ]; then echo "::error::Falta el secret $s"; exit 1; fi
+          done
+          # -i ignora saltos de línea/espacios si el secret se pegó con wrap
+          echo "$KEYSTORE_BASE64" | base64 -di > "$RUNNER_TEMP/release.keystore"
+          # Falla aquí (y no a mitad de Gradle) si el base64, la contraseña o el alias son incorrectos
+          keytool -list -keystore "$RUNNER_TEMP/release.keystore" -storepass "$KEYSTORE_PASS" -alias "$KEY_ALIAS" > /dev/null \
+            || { echo "::error::Keystore inválida o KEYSTORE_PASS/KEY_ALIAS incorrectos"; exit 1; }
           echo "ANDROID_KEYSTORE_PATH=$RUNNER_TEMP/release.keystore" >> "$GITHUB_ENV"
 
       - name: Compilar APK release firmado
@@ -109,8 +123,14 @@ jobs:
           ./gradlew assembleRelease --no-daemon \
             -PversionName=${{ steps.ver.outputs.version }} \
             -PversionCode=${{ steps.ver.outputs.code }}
-          cp app/build/outputs/apk/release/app-release.apk \
-             "$GITHUB_WORKSPACE/release/fio-app-${{ steps.ver.outputs.tag }}.apk"
+          APK=app/build/outputs/apk/release/app-release.apk
+          if [ ! -f "$APK" ]; then
+            echo "::error::No se generó $APK (¿APK sin firmar?)"; ls -la app/build/outputs/apk/release || true; exit 1
+          fi
+          # Verifica firma (v2/v3) con apksigner del Android SDK del runner
+          APKSIGNER=$(find "$ANDROID_HOME/build-tools" -maxdepth 2 -name apksigner | sort -V | tail -1)
+          "$APKSIGNER" verify --verbose --print-certs "$APK" | grep -E "Verified using|Signer #1 certificate DN"
+          cp "$APK" "$GITHUB_WORKSPACE/release/fio-app-${{ steps.ver.outputs.tag }}.apk"
 
       - name: Limpiar keystore
         if: always()

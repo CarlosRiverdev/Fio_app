@@ -7,9 +7,11 @@ android {
         applicationId "com.chambas.app"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        // CI inyecta -PversionCode / -PversionName desde el tag git (vX.Y.Z)
-        versionCode (project.findProperty("versionCode") ?: "1").toInteger()
-        versionName (project.findProperty("versionName") ?: "0.1.0")
+        // CI inyecta -PversionCode / -PversionName desde el tag git (vX.Y.Z).
+        // Asignación explícita: `versionCode (x).toInteger()` en Groovy se evalúa como
+        // `versionCode(x).toInteger()` (setter con String) -> "Value is null".
+        versionCode = Integer.parseInt((project.findProperty("versionCode") ?: "1").toString())
+        versionName = (project.findProperty("versionName") ?: "0.1.0").toString()
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
@@ -18,11 +20,24 @@ android {
         }
     }
     // Firma release: variables de entorno (CI) — nunca commitear el keystore.
+    // En CI (CI=true) la firma es obligatoria: sin ella AGP generaría en silencio
+    // app-release-unsigned.apk y el paso de copia del workflow fallaría.
+    def signingEnv = ["ANDROID_KEYSTORE_PATH", "KEYSTORE_PASS", "KEY_ALIAS", "KEY_PASS"]
+    def hasReleaseSigning = signingEnv.every { System.getenv(it) }
+    def isReleaseTask = gradle.startParameter.taskNames.any { it.toLowerCase().contains("release") }
+    if (System.getenv("CI") == "true" && isReleaseTask) {
+        def missing = signingEnv.findAll { !System.getenv(it) }
+        if (missing) {
+            throw new GradleException("Firma release incompleta en CI, faltan: ${missing.join(', ')}")
+        }
+        if (!file(System.getenv("ANDROID_KEYSTORE_PATH")).isFile()) {
+            throw new GradleException("ANDROID_KEYSTORE_PATH no apunta a un archivo: ${System.getenv('ANDROID_KEYSTORE_PATH')}")
+        }
+    }
     signingConfigs {
         release {
-            def ksPath = System.getenv("ANDROID_KEYSTORE_PATH")
-            if (ksPath) {
-                storeFile file(ksPath)
+            if (hasReleaseSigning) {
+                storeFile file(System.getenv("ANDROID_KEYSTORE_PATH"))
                 storePassword System.getenv("KEYSTORE_PASS")
                 keyAlias System.getenv("KEY_ALIAS")
                 keyPassword System.getenv("KEY_PASS")
@@ -31,7 +46,7 @@ android {
     }
     buildTypes {
         release {
-            if (System.getenv("ANDROID_KEYSTORE_PATH")) {
+            if (hasReleaseSigning) {
                 signingConfig signingConfigs.release
             }
             minifyEnabled false
