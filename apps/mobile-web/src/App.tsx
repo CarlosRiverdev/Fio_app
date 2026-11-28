@@ -18,7 +18,7 @@ function App() {
     <div className="mx-auto flex min-h-dvh max-w-md flex-col gap-4 px-4 pt-safe pb-safe">
       <header className="pt-4">
         <h1 className="text-2xl font-semibold">Fío App</h1>
-        <p className="text-sm text-muted-foreground">Entorno base listo</p>
+        <p className="text-sm text-muted-foreground">OTA v0.1.1 activo</p>
       </header>
 
       <Card>
