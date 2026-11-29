@@ -11,7 +11,8 @@ import {
 } from '@fio/shared';
 import { Prisma } from '../../generated/prisma/client.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
-import { alertHorizon, dbDateToIso, isoToDbDate, loadLedgerContext } from '../ledger/ledger-context.js';
+import { activeClientsWhere } from '../ledger/client-filters.js';
+import { dbDateToIso, loadLedgerContext } from '../ledger/ledger-context.js';
 import { CLIENT_SUMMARY_SELECT, money, toClientSummary } from '../ledger/ledger.mapper.js';
 
 /** Tope de la libreta en una sola respuesta (paginación en una etapa futura). */
@@ -34,33 +35,8 @@ export class ClientsService {
 
   async list(businessId: string, query: ClientListQuery): Promise<ClientSummary[]> {
     const ctx = await loadLedgerContext(this.prisma, businessId);
-    const today = isoToDbDate(ctx.today);
-    const horizon = isoToDbDate(alertHorizon(ctx));
-    const and: Prisma.ClientWhereInput[] = [];
-
-    if (query.search) {
-      const name = normalizeSearchText(query.search);
-      const digits = query.search.replace(/\D/g, '');
-      const or: Prisma.ClientWhereInput[] = [];
-      if (name) or.push({ nameNormalized: { contains: name } });
-      if (digits.length >= 3) or.push({ phoneNumber: { contains: digits } });
-      and.push(or.length > 0 ? { OR: or } : { id: { in: [] } });
-    }
-    // Los filtros replican computeDebtStatus en SQL (mismo "hoy" del negocio).
-    switch (query.filter) {
-      case 'WITH_DEBT':
-        and.push({ balance: { gt: 0 } });
-        break;
-      case 'OVERDUE':
-        and.push({ balance: { gt: 0 }, oldestDueDate: { lt: today } });
-        break;
-      case 'UP_TO_DATE':
-        and.push({ OR: [{ balance: { lte: 0 } }, { oldestDueDate: null }, { oldestDueDate: { gt: horizon } }] });
-        break;
-    }
-
     const rows = await this.prisma.client.findMany({
-      where: { businessId, isActive: true, AND: and },
+      where: activeClientsWhere(businessId, ctx, { search: query.search, status: query.filter }),
       select: CLIENT_SUMMARY_SELECT,
       orderBy: [{ lastMovementAt: { sort: 'desc', nulls: 'last' } }, { createdAt: 'desc' }],
       take: CLIENT_LIST_LIMIT,

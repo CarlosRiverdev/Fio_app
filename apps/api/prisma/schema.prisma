@@ -205,6 +205,7 @@ model Client {
   @@index([businessId, isActive, nameNormalized]) // listado/búsqueda
   @@index([businessId, isActive, balance(sort: Desc)]) // top deudores
   @@index([businessId, oldestDueDate]) // vencidos / por vencer
+  @@index([businessId, isActive, lastMovementAt(sort: Desc)]) // cuentas recientes (dashboard)
 }
 
 // -----------------------------------------------------------------------------

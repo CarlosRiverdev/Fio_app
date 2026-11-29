@@ -16,6 +16,7 @@ import {
 } from '@fio/shared'
 import { ClientAvatar } from '@/components/clients/ClientAvatar'
 import { BottomSheet, BottomSheetBody, BottomSheetFooter } from '@/components/ledger/BottomSheet'
+import { AiFilledBadge } from '@/components/ledger/AiFilledBadge'
 import { DueDatePicker } from '@/components/ledger/DueDatePicker'
 import { useAuth } from '@/auth/auth-context'
 import { api, ApiError } from '@/lib/api-client'
@@ -30,11 +31,30 @@ type Selected = { kind: 'existing'; client: PickedClient } | { kind: 'new'; name
 
 type Field = 'clientId' | 'amount' | 'dueDate' | 'notes'
 
+/** Campo que el asistente de voz puede prellenar. */
+export type FioAiField = 'client' | 'amount' | 'dueDate' | 'notes'
+
+/**
+ * Valores iniciales (p. ej. desde el asistente de voz, Etapa 4). Los campos en
+ * `aiFields` muestran "Completado por IA" hasta que el usuario los edita, y el
+ * fío se envía con origin = AI_VOICE y su transcripción (nunca audio).
+ */
+export interface FioPrefill {
+  amount?: string
+  dueDate?: string
+  notes?: string
+  /** Nombre dictado que no coincide con ningún cliente: se ofrece como cliente nuevo. */
+  newClientName?: string
+  voiceTranscript?: string
+  aiFields?: FioAiField[]
+}
+
 interface Props {
   open: boolean
   onOpenChange: (open: boolean) => void
-  /** Cliente preseleccionado (desde el detalle). */
+  /** Cliente preseleccionado (desde el detalle o resuelto por voz). */
   client?: PickedClient
+  prefill?: FioPrefill
   onSaved?: (res: CreateFioResponse) => void
 }
 
@@ -43,7 +63,7 @@ interface Props {
  * la idempotencyKey nace al ABRIR el sheet: un reintento por red o un doble toque
  * reusan la misma clave y el backend no duplica.
  */
-export function AnotarFioSheet({ open, onOpenChange, client, onSaved }: Props) {
+export function AnotarFioSheet({ open, onOpenChange, client, prefill, onSaved }: Props) {
   const [busy, setBusy] = useState(false)
   return (
     <BottomSheet
@@ -54,6 +74,7 @@ export function AnotarFioSheet({ open, onOpenChange, client, onSaved }: Props) {
     >
       <FioForm
         client={client}
+        prefill={prefill}
         onBusyChange={setBusy}
         onClose={() => onOpenChange(false)}
         onSaved={onSaved}
@@ -64,10 +85,11 @@ export function AnotarFioSheet({ open, onOpenChange, client, onSaved }: Props) {
 
 function FioForm({
   client,
+  prefill,
   onBusyChange,
   onClose,
   onSaved,
-}: Pick<Props, 'client' | 'onSaved'> & { onBusyChange: (b: boolean) => void; onClose: () => void }) {
+}: Pick<Props, 'client' | 'prefill' | 'onSaved'> & { onBusyChange: (b: boolean) => void; onClose: () => void }) {
   const { business } = useAuth()
   const currency = business?.currency ?? 'Bs.'
   const termFor = (s: Selected | null) =>
@@ -75,10 +97,22 @@ function FioForm({
 
   // "Hoy" del negocio, fijado al abrir el formulario.
   const [today] = useState(() => localIsoDate(new Date(), business?.timezone ?? 'America/La_Paz'))
-  const [selected, setSelected] = useState<Selected | null>(() => (client ? { kind: 'existing', client } : null))
-  const [amount, setAmount] = useState('')
-  const [dueDate, setDueDate] = useState(() => addDaysIso(today, termFor(client ? { kind: 'existing', client } : null)))
-  const [notes, setNotes] = useState('')
+  const [selected, setSelected] = useState<Selected | null>(() =>
+    client ? { kind: 'existing', client } : prefill?.newClientName ? { kind: 'new', name: prefill.newClientName } : null,
+  )
+  const [amount, setAmount] = useState(prefill?.amount ?? '')
+  const [dueDate, setDueDate] = useState(
+    () => prefill?.dueDate ?? addDaysIso(today, termFor(client ? { kind: 'existing', client } : null)),
+  )
+  const [notes, setNotes] = useState(prefill?.notes ?? '')
+  const [aiFields, setAiFields] = useState<ReadonlySet<FioAiField>>(() => new Set(prefill?.aiFields ?? []))
+  const humanEdited = (f: FioAiField) =>
+    setAiFields((s) => {
+      if (!s.has(f)) return s
+      const next = new Set(s)
+      next.delete(f)
+      return next
+    })
   const [errors, setErrors] = useState<FieldErrors<Field>>({})
   const [saving, setSavingState] = useState(false)
   const [idempotencyKey] = useState(newIdempotencyKey)
@@ -95,6 +129,7 @@ function FioForm({
   ]
 
   function choose(s: Selected) {
+    humanEdited('client')
     setSelected(s)
     setDueDate(addDaysIso(today, termFor(s)))
     setErrors((e) => ({ ...e, clientId: undefined }))
@@ -111,7 +146,9 @@ function FioForm({
       dueDate,
       notes: notes || undefined,
       idempotencyKey,
-      origin: 'MANUAL',
+      // Basta con que la IA haya propuesto algún campo para trazarlo como AI_VOICE (RNF-05).
+      origin: prefill?.aiFields?.length ? 'AI_VOICE' : 'MANUAL',
+      voiceTranscript: prefill?.aiFields?.length ? prefill.voiceTranscript : undefined,
     }
     const parsed = CreateFioSchema.safeParse(input)
     if (!parsed.success) {
@@ -145,7 +182,10 @@ function FioForm({
       <form id="fio-form" noValidate onSubmit={onSubmit} className="space-y-4">
         <section>
           <div className="mb-1 flex items-center justify-between gap-2">
-            <span className="text-[0.9rem] font-semibold text-slate-900">Cliente</span>
+            <span className="text-[0.9rem] font-semibold text-slate-900">
+              Cliente
+              <AiFilledBadge show={aiFields.has('client')} />
+            </span>
             {selected ? (
               <button type="button" onClick={() => setSelected(null)} className="min-h-11 text-sm font-medium text-primary">
                 Cambiar cliente
@@ -153,7 +193,13 @@ function FioForm({
             ) : null}
           </div>
           {selected ? (
-            <SelectedClientCard selected={selected} onClear={() => setSelected(null)} />
+            <SelectedClientCard
+              selected={selected}
+              onClear={() => {
+                humanEdited('client')
+                setSelected(null)
+              }}
+            />
           ) : (
             <ClientPicker onPick={choose} />
           )}
@@ -163,6 +209,7 @@ function FioForm({
         <section>
           <label htmlFor="fio-amount" className="mb-1.5 block text-[0.9rem] font-semibold text-slate-900">
             Monto
+            <AiFilledBadge show={aiFields.has('amount')} />
           </label>
           <div
             className={cn(
@@ -179,6 +226,7 @@ function FioForm({
               placeholder="0.00"
               value={amount}
               onChange={(e) => {
+                humanEdited('amount')
                 setAmount(sanitizeAmountInput(e.target.value))
                 setErrors((x) => ({ ...x, amount: undefined }))
               }}
@@ -193,8 +241,17 @@ function FioForm({
         <section>
           <label htmlFor="fio-due" className="mb-1.5 block text-[0.9rem] font-semibold text-slate-900">
             Fecha de vencimiento
+            <AiFilledBadge show={aiFields.has('dueDate')} />
           </label>
-          <DueDatePicker id="fio-due" value={dueDate} min={today} onChange={setDueDate} />
+          <DueDatePicker
+            id="fio-due"
+            value={dueDate}
+            min={today}
+            onChange={(d) => {
+              humanEdited('dueDate')
+              setDueDate(d)
+            }}
+          />
           <div role="radiogroup" aria-label="Plazos rápidos" className="mt-2 grid grid-cols-3 gap-2">
             {chips.map((c) => {
               const active = c.date === dueDate
@@ -204,7 +261,10 @@ function FioForm({
                   type="button"
                   role="radio"
                   aria-checked={active}
-                  onClick={() => setDueDate(c.date)}
+                  onClick={() => {
+                    humanEdited('dueDate')
+                    setDueDate(c.date)
+                  }}
                   className={cn(
                     'h-11 rounded-xl border-2 text-[0.9rem] font-medium transition',
                     active ? 'border-primary bg-accent text-primary' : 'border-transparent bg-muted text-slate-800',
@@ -220,6 +280,7 @@ function FioForm({
         <section>
           <label htmlFor="fio-notes" className="mb-1.5 block text-[0.9rem] font-semibold text-slate-900">
             Notas o productos (opcional)
+            <AiFilledBadge show={aiFields.has('notes')} />
           </label>
           <div className="flex gap-3 rounded-xl border-2 border-slate-200 bg-card px-3.5 py-2.5 focus-within:border-primary/70">
             <NotebookText className="mt-0.5 size-5 shrink-0 text-slate-500" aria-hidden="true" />
@@ -228,7 +289,10 @@ function FioForm({
               rows={2}
               maxLength={FIO_NOTES_MAX}
               value={notes}
-              onChange={(e) => setNotes(e.target.value)}
+              onChange={(e) => {
+                humanEdited('notes')
+                setNotes(e.target.value)
+              }}
               placeholder="Pan, leche, huevos…"
               className="min-h-11 min-w-0 flex-1 resize-none bg-transparent text-[0.95rem] outline-none placeholder:text-slate-400"
             />

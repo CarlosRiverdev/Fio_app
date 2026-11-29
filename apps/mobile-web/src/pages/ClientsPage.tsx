@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Plus, Search, UserPlus, Users, X } from 'lucide-react'
-import { Link, useNavigate } from 'react-router-dom'
-import type { ClientFilter, ClientSummary } from '@fio/shared'
+import { Link, useNavigate, useSearchParams } from 'react-router-dom'
+import { CLIENT_FILTERS, type ClientFilter, type ClientSummary } from '@fio/shared'
 import { ClientAvatar } from '@/components/clients/ClientAvatar'
 import { ClientFormSheet } from '@/components/clients/ClientFormSheet'
 import { Money } from '@/components/clients/Money'
@@ -30,7 +30,11 @@ export function ClientsPage() {
   const currency = business?.currency ?? 'Bs.'
   const timezone = business?.timezone ?? 'America/La_Paz'
   const [search, setSearch] = useState('')
-  const [filter, setFilter] = useState<ClientFilter>('ALL')
+  // El filtro vive en la URL (?filter=OVERDUE): el Home enlaza directo a "Vencidos" / "Con deuda".
+  const [params, setParams] = useSearchParams()
+  const rawFilter = params.get('filter')
+  const filter: ClientFilter = (CLIENT_FILTERS as readonly string[]).includes(rawFilter ?? '') ? (rawFilter as ClientFilter) : 'ALL'
+  const setFilter = (f: ClientFilter) => setParams(f === 'ALL' ? {} : { filter: f }, { replace: true })
   const [clients, setClients] = useState<ClientSummary[] | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [newOpen, setNewOpen] = useState(false)

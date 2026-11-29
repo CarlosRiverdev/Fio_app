@@ -1,6 +1,5 @@
-import { BarChart3, Wallet, type LucideIcon } from 'lucide-react'
+import { BarChart3, type LucideIcon } from 'lucide-react'
 import { PageHeader } from '@/components/layout/PageHeader'
-import { useAuth } from '@/auth/auth-context'
 
 function ComingSoon({ icon: Icon, text }: { icon: LucideIcon; text: string }) {
   return (
@@ -10,16 +9,6 @@ function ComingSoon({ icon: Icon, text }: { icon: LucideIcon; text: string }) {
       </span>
       <p className="text-slate-600">{text}</p>
     </div>
-  )
-}
-
-export function HomePage() {
-  const { business } = useAuth()
-  return (
-    <>
-      <PageHeader title={business?.name ?? 'Inicio'} subtitle="Resumen de tus fíos" />
-      <ComingSoon icon={Wallet} text="Aquí verás cuánto te deben y quién está por vencer." />
-    </>
   )
 }
 
