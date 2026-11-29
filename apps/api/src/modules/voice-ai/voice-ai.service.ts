@@ -7,10 +7,12 @@ import {
   VoiceIntentOutputSchema,
   VoiceIntentType,
   VoiceParseStatus,
+  computeDebtStatus,
   isValidTimeZone,
   type ParseVoiceRequest,
   type ParseVoiceResponse,
   type VoiceIntentOutput,
+  type VoiceMatchedClient,
 } from '@fio/shared';
 import type { Env } from '../../config/env.validation.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
@@ -83,9 +85,18 @@ export class VoiceAiService {
         currency: true,
         timezone: true,
         defaultTermDays: true,
+        alertDaysBeforeDue: true,
         clients: {
           where: { businessId, isActive: true },
-          select: { id: true, name: true, phoneCountryCode: true, phoneNumber: true, balance: true },
+          select: {
+            id: true,
+            name: true,
+            phoneCountryCode: true,
+            phoneNumber: true,
+            balance: true,
+            oldestDueDate: true,
+            termDays: true,
+          },
           orderBy: { lastMovementAt: { sort: 'desc', nulls: 'last' } },
           take: MAX_CLIENTS_FOR_MATCHING,
         },
@@ -148,9 +159,30 @@ export class VoiceAiService {
       return this.degraded(transcript, VoiceParseStatus.LOW_CONFIDENCE, VoiceFallbackCode.LLM_INVALID_OUTPUT, elapsed());
     }
     const parsed = postProcess(result.data, today, business.defaultTermDays);
+    const dueDateFromDefault =
+      parsed.intent === VoiceIntentType.CREATE_FIO &&
+      result.data.dueDate === null &&
+      result.data.dueDaysOffset === null &&
+      parsed.dueDate !== null;
 
-    // 5. Matching difuso en backend (no infla tokens con catálogos grandes).
-    const match = parsed.clientName ? matchClients(parsed.clientName, clients) : NO_MATCH;
+    // 5. Matching difuso en backend (no infla tokens con catálogos grandes) y
+    //    enriquecimiento con saldo/estado/teléfono para que la UI no repita consultas.
+    const core = parsed.clientName ? matchClients(parsed.clientName, clients) : NO_MATCH;
+    const rows = new Map(business.clients.map((c) => [c.id, c]));
+    const alertDays = business.alertDaysBeforeDue ?? 3;
+    const matchedClients: VoiceMatchedClient[] = core.matchedClients.map((m) => {
+      const row = rows.get(m.id);
+      const oldestDueDate = row?.oldestDueDate ? row.oldestDueDate.toISOString().slice(0, 10) : null;
+      return {
+        ...m,
+        phoneCountryCode: row?.phoneCountryCode ?? null,
+        phoneNumber: row?.phoneNumber ?? null,
+        status: computeDebtStatus({ balance: m.balance, oldestDueDate }, today, alertDays),
+        oldestDueDate,
+        termDays: row?.termDays ?? null,
+      };
+    });
+    const match = { ...core, matchedClients };
 
     // 6. Estado final.
     let fallbackCode: VoiceFallbackCode | null = null;
@@ -165,6 +197,7 @@ export class VoiceAiService {
       fallbackCode,
       fallbackReason: fallbackCode ? FALLBACK_MESSAGES[fallbackCode] : null,
       latencyMs: elapsed(),
+      dueDateFromDefault,
       requiresConfirmation: true,
     };
   }
@@ -202,10 +235,13 @@ export class VoiceAiService {
       status,
       transcript,
       parsed: null,
-      ...NO_MATCH,
+      matchedClients: [],
+      suggestedClientId: null,
+      isNewClientSuggested: false,
       fallbackCode: code,
       fallbackReason: FALLBACK_MESSAGES[code],
       latencyMs,
+      dueDateFromDefault: false,
       requiresConfirmation: true,
     };
   }

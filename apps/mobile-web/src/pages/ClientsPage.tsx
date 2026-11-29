@@ -10,6 +10,7 @@ import { amountColor } from '@/lib/client-display'
 import { Skeleton } from '@/components/ui/skeleton'
 import { useAuth } from '@/auth/auth-context'
 import { api, ApiError } from '@/lib/api-client'
+import { onLedgerChanged } from '@/lib/ledger-events'
 import { relativeDay } from '@/lib/dates'
 import { cn } from '@/lib/utils'
 
@@ -42,6 +43,8 @@ export function ClientsPage() {
   const [prefill, setPrefill] = useState<{ name?: string; phoneNumber?: string } | undefined>()
   const [reloadTick, setReloadTick] = useState(0)
   const reload = useCallback(() => setReloadTick((t) => t + 1), [])
+  // Fíos/abonos guardados desde cualquier formulario (incluido el asistente de voz).
+  useEffect(() => onLedgerChanged(reload), [reload])
 
   // Búsqueda instantánea (debounce 250 ms) + cancelación de peticiones viejas.
   useEffect(() => {

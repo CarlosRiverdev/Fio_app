@@ -25,6 +25,7 @@ import { useAuth } from '@/auth/auth-context'
 import { useClientStatement } from '@/hooks/use-client-statement'
 import { api, ApiError } from '@/lib/api-client'
 import { newIdempotencyKey } from '@/lib/ids'
+import { emitLedgerChanged } from '@/lib/ledger-events'
 import { cn } from '@/lib/utils'
 import { formatPhone } from '@/lib/whatsapp'
 
@@ -120,6 +121,7 @@ export function RegisterPaymentPage() {
     try {
       const res = await api.post<PaymentResponse>('/payments', parsed.data)
       toast.success(`Abono de ${formatMoney(res.payment.amount, currency)} registrado`)
+      emitLedgerChanged()
       back()
     } catch (err) {
       if (err instanceof ApiError && err.code === OVERPAYMENT_CONFIRMATION_REQUIRED) {

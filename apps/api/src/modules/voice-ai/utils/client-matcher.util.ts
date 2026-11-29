@@ -8,8 +8,11 @@ export interface MatchableClient {
   balance: string;
 }
 
+/** Lo que decide el matcher (puro); el servicio lo enriquece con datos del cliente. */
+export type MatchedClientCore = Pick<VoiceMatchedClient, 'id' | 'name' | 'phone' | 'balance' | 'score'>;
+
 export interface ClientMatchResult {
-  matchedClients: VoiceMatchedClient[];
+  matchedClients: MatchedClientCore[];
   suggestedClientId: string | null;
   isNewClientSuggested: boolean;
 }
@@ -119,7 +122,7 @@ export function matchClients(spokenName: string | null, clients: MatchableClient
     .filter((r) => r.score >= MATCH_MIN_SCORE)
     .sort((a, b) => b.score - a.score || a.client.name.localeCompare(b.client.name, 'es'));
 
-  const matchedClients: VoiceMatchedClient[] = ranked.slice(0, MAX_CANDIDATES).map((r) => ({
+  const matchedClients: MatchedClientCore[] = ranked.slice(0, MAX_CANDIDATES).map((r) => ({
     id: r.client.id,
     name: r.client.name,
     phone: r.client.phone,
