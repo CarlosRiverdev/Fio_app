@@ -136,6 +136,34 @@ export const alertPreferencesShape = {
   dailyAlertTime: dailyAlertTimeSchema,
 };
 
+/** Acepta zonas IANA ("America/La_Paz") u offsets ISO ("-04:00"). */
+export function isValidTimeZone(tz: string): boolean {
+  try {
+    new Intl.DateTimeFormat('en-US', { timeZone: tz });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** Zonas horarias ofrecidas en Ajustes (el backend acepta cualquier IANA válida). */
+export const BUSINESS_TIMEZONES = [
+  { value: 'America/La_Paz', label: 'Bolivia (La Paz)' },
+  { value: 'America/Mexico_City', label: 'México (CDMX)' },
+  { value: 'America/Lima', label: 'Perú (Lima)' },
+  { value: 'America/Bogota', label: 'Colombia (Bogotá)' },
+  { value: 'America/Santiago', label: 'Chile (Santiago)' },
+  { value: 'America/Argentina/Buenos_Aires', label: 'Argentina (Buenos Aires)' },
+  { value: 'America/New_York', label: 'EE. UU. (Nueva York)' },
+] as const;
+
+export const businessTimezoneSchema = z
+  .string()
+  .trim()
+  .min(1)
+  .max(64)
+  .refine((tz) => tz.includes('/') && isValidTimeZone(tz), { message: 'Zona horaria inválida' });
+
 type PhoneInput = { phoneCountryCode?: unknown; phoneNumber?: unknown };
 
 /** Preprocesa el objeto para normalizar el teléfono según el código de país. */
@@ -178,6 +206,7 @@ const updateBusinessObject = z
     defaultTermDays: termDaysSchema,
     defaultCreditLimit: creditLimitSchema.nullable(),
     logoBase64: logoBase64Schema.nullable(),
+    timezone: businessTimezoneSchema,
     ...alertPreferencesShape,
   })
   .partial()
@@ -195,7 +224,7 @@ export const UpdateBusinessSchema = z.preprocess(
 export type UpdateBusinessInput = z.input<typeof updateBusinessObject>;
 export type UpdateBusinessDto = z.output<typeof UpdateBusinessSchema>;
 
-/** Perfil público del negocio (nunca incluye secretos como googleRefreshTokenEnc). */
+/** Perfil público del negocio (nunca incluye secretos como driveRefreshTokenEnc). */
 export const BusinessProfileSchema = z.object({
   id: z.uuid(),
   name: z.string(),
