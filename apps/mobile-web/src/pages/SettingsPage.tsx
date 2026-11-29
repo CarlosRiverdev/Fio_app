@@ -16,7 +16,7 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { useAuth } from '@/auth/auth-context'
 import { api, ApiError } from '@/lib/api-client'
 import { zodFieldErrors, type FieldErrors } from '@/lib/form-errors'
-import { formatMoney, sanitizeMoneyInput } from '@/lib/money'
+import { formatMoney, sanitizeAmountInput } from '@fio/shared'
 
 interface FormState {
   logoBase64: string | null
@@ -178,7 +178,7 @@ export function SettingsPage() {
               className="[&_input]:money"
               adornment={<span className="money shrink-0 text-base font-medium text-slate-500">{form.currency}</span>}
               value={form.defaultCreditLimit}
-              onChange={(e) => set('defaultCreditLimit', sanitizeMoneyInput(e.target.value))}
+              onChange={(e) => set('defaultCreditLimit', sanitizeAmountInput(e.target.value))}
               error={errors.defaultCreditLimit}
               hint={
                 form.defaultCreditLimit && /[1-9]/.test(form.defaultCreditLimit) ? (
