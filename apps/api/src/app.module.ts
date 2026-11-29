@@ -1,3 +1,4 @@
+import { resolve } from 'node:path';
 import { Module } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
 import { ScheduleModule } from '@nestjs/schedule';
@@ -19,7 +20,15 @@ import { PrismaModule } from './prisma/prisma.module.js';
 
 @Module({
   imports: [
-    ConfigModule.forRoot({ isGlobal: true, cache: true, validate: validateEnv }),
+    ConfigModule.forRoot({
+      isGlobal: true,
+      cache: true,
+      validate: validateEnv,
+      // La primera ruta gana: el .env.local de la raíz (escrito por `neon deploy` /
+      // `neon env pull`) aporta DATABASE_URL de Neon; apps/api/.env aporta el resto.
+      // Funciona igual desde src/ y dist/ (misma profundidad).
+      envFilePath: [resolve(import.meta.dirname, '../../../.env.local'), '.env'],
+    }),
     ScheduleModule.forRoot(),
     PrismaModule,
     CryptoModule,

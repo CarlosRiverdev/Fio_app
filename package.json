@@ -14,5 +14,9 @@
     "typecheck": "pnpm --filter @fio/shared build && pnpm -r --if-present typecheck",
     "db:up": "docker compose up -d postgres",
     "db:down": "docker compose down"
+  },
+  "dependencies": {
+    "@neon/config": "^1.14.8",
+    "@neon/env": "^2.1.11"
   }
 }

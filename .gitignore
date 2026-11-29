@@ -12,3 +12,4 @@ coverage/
 .idea/workspace.xml
 .idea/shelf/
 *.tsbuildinfo
+.neon
