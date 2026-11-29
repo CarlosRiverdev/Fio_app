@@ -60,7 +60,7 @@ function ShellLayout() {
 
       <nav
         aria-label="Navegación principal"
-        className="fixed inset-x-0 bottom-0 z-40 border-t border-slate-200 bg-card/95 pb-safe backdrop-blur supports-backdrop-filter:bg-card/85"
+        className="fixed inset-x-0 bottom-0 z-40 border-t border-slate-200 bg-card pb-safe"
       >
         <div className="mx-auto grid h-16 max-w-md grid-cols-5 items-center px-2">
           {LEFT.map((t) => (
