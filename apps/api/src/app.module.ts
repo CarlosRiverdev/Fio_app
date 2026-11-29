@@ -12,6 +12,7 @@ import { DashboardModule } from './modules/dashboard/dashboard.module.js';
 import { FiosModule } from './modules/fios/fios.module.js';
 import { GoogleBackupModule } from './modules/google-backup/google-backup.module.js';
 import { PaymentsModule } from './modules/payments/payments.module.js';
+import { RemindersModule } from './modules/reminders/reminders.module.js';
 import { ReportsModule } from './modules/reports/reports.module.js';
 import { VoiceAiModule } from './modules/voice-ai/voice-ai.module.js';
 import { PrismaModule } from './prisma/prisma.module.js';
@@ -30,6 +31,7 @@ import { PrismaModule } from './prisma/prisma.module.js';
     PaymentsModule,
     VoiceAiModule,
     AlertsModule,
+    RemindersModule,
     ReportsModule,
     GoogleBackupModule,
   ],

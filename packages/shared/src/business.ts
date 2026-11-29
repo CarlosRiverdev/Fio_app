@@ -111,6 +111,31 @@ export const creditLimitSchema = z
   .regex(/^\d{1,10}(\.\d{1,2})?$/, { message: 'Monto inválido: máximo 10 enteros y 2 decimales' })
   .refine((v) => /[1-9]/.test(v), { message: 'El límite debe ser mayor a 0 (o déjalo vacío para "sin límite")' });
 
+/* ------------------------ Preferencias de alertas ------------------------ */
+
+export const MIN_ALERT_DAYS_BEFORE_DUE = 1;
+export const MAX_ALERT_DAYS_BEFORE_DUE = 14;
+/** Chips de la UI ("1 / 2 / 3 días antes"); el backend acepta 1..14. */
+export const ALERT_DAYS_OPTIONS = [1, 2, 3] as const;
+export const DEFAULT_DAILY_ALERT_TIME = '09:00';
+
+export const dailyAlertTimeSchema = z
+  .string()
+  .regex(/^([01]\d|2[0-3]):[0-5]\d$/, { message: 'Hora inválida (formato HH:mm)' });
+
+export const alertDaysBeforeDueSchema = z
+  .number({ message: 'Elige los días de anticipación' })
+  .int()
+  .min(MIN_ALERT_DAYS_BEFORE_DUE, { message: `Mínimo ${MIN_ALERT_DAYS_BEFORE_DUE} día` })
+  .max(MAX_ALERT_DAYS_BEFORE_DUE, { message: `Máximo ${MAX_ALERT_DAYS_BEFORE_DUE} días` });
+
+export const alertPreferencesShape = {
+  notifyBeforeDue: z.boolean(),
+  alertDaysBeforeDue: alertDaysBeforeDueSchema,
+  dailyOverdueAlertEnabled: z.boolean(),
+  dailyAlertTime: dailyAlertTimeSchema,
+};
+
 type PhoneInput = { phoneCountryCode?: unknown; phoneNumber?: unknown };
 
 /** Preprocesa el objeto para normalizar el teléfono según el código de país. */
@@ -153,6 +178,7 @@ const updateBusinessObject = z
     defaultTermDays: termDaysSchema,
     defaultCreditLimit: creditLimitSchema.nullable(),
     logoBase64: logoBase64Schema.nullable(),
+    ...alertPreferencesShape,
   })
   .partial()
   .strict();
@@ -182,6 +208,11 @@ export const BusinessProfileSchema = z.object({
   defaultTermDays: z.number().int(),
   /** Decimal serializado como string "500.50"; null = sin límite. */
   defaultCreditLimit: z.string().nullable(),
+  /** Preferencias de alertas de cobranza (RF-06.1). */
+  notifyBeforeDue: z.boolean(),
+  alertDaysBeforeDue: z.number().int(),
+  dailyOverdueAlertEnabled: z.boolean(),
+  dailyAlertTime: z.string(),
   createdAt: z.string(),
   updatedAt: z.string(),
 });

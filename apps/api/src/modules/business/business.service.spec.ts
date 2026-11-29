@@ -28,6 +28,10 @@ function row(overrides: Record<string, unknown> = {}) {
     timezone: 'America/La_Paz',
     defaultTermDays: 7,
     defaultCreditLimit: null as Prisma.Decimal | null,
+    notifyBeforeDue: true,
+    alertDaysBeforeDue: 3,
+    dailyOverdueAlertEnabled: true,
+    dailyAlertTime: '09:00',
     createdAt: new Date('2026-11-28T00:00:00Z'),
     updatedAt: new Date('2026-11-28T00:00:00Z'),
     ...overrides,
@@ -122,6 +126,28 @@ describe('BusinessService.update — defaultCreditLimit', () => {
       expect.objectContaining({ where: { id: BUSINESS_ID, isActive: true }, select: BUSINESS_PROFILE_SELECT }),
     );
   });
+});
+
+describe('BusinessService.update — preferencias de alertas (RF-06.1)', () => {
+  it('persiste notifyBeforeDue, alertDaysBeforeDue, dailyOverdueAlertEnabled y dailyAlertTime', async () => {
+    const { service, prisma } = setup();
+    const dto = UpdateBusinessSchema.parse({ notifyBeforeDue: false, alertDaysBeforeDue: 1, dailyOverdueAlertEnabled: false, dailyAlertTime: '18:30' });
+    const out = await service.update(BUSINESS_ID, dto);
+    expect(prisma.business.update.mock.calls[0]![0].data).toEqual({
+      notifyBeforeDue: false,
+      alertDaysBeforeDue: 1,
+      dailyOverdueAlertEnabled: false,
+      dailyAlertTime: '18:30',
+    });
+    expect(out).toMatchObject({ notifyBeforeDue: false, alertDaysBeforeDue: 1, dailyOverdueAlertEnabled: false, dailyAlertTime: '18:30' });
+  });
+
+  it.each([{ alertDaysBeforeDue: 0 }, { alertDaysBeforeDue: 15 }, { alertDaysBeforeDue: 1.5 }, { dailyAlertTime: '9:00' }, { dailyAlertTime: '24:00' }, { notifyBeforeDue: 'yes' }])(
+    'rechaza %o',
+    (v) => {
+      expect(UpdateBusinessSchema.safeParse(v).success).toBe(false);
+    },
+  );
 });
 
 describe('PATCH /business — validación (StandardSchemaValidationPipe)', () => {

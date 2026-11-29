@@ -23,14 +23,14 @@ describe('DashboardQuerySchema', () => {
 describe('DashboardService.lastMovements', () => {
   it('no consulta la BD si no hay clientes', async () => {
     const queryRaw = vi.fn();
-    const svc = new DashboardService({ $queryRaw: queryRaw } as unknown as PrismaService);
+    const svc = new DashboardService({ $queryRaw: queryRaw } as unknown as PrismaService, {} as never);
     expect((await svc.lastMovements('b', [])).size).toBe(0);
     expect(queryRaw).not.toHaveBeenCalled();
   });
 
   it('filtra anulados y por tenant en SQL', async () => {
     const queryRaw = vi.fn().mockResolvedValue([]);
-    const svc = new DashboardService({ $queryRaw: queryRaw } as unknown as PrismaService);
+    const svc = new DashboardService({ $queryRaw: queryRaw } as unknown as PrismaService, {} as never);
     await svc.lastMovements('b', ['11111111-1111-4111-8111-111111111111']);
     const sql = (queryRaw.mock.calls[0]![0] as TemplateStringsArray).join('?');
     expect(sql.match(/"voidedAt" IS NULL/g)).toHaveLength(2);

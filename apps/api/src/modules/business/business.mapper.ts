@@ -17,6 +17,10 @@ export const BUSINESS_PROFILE_SELECT = {
   timezone: true,
   defaultTermDays: true,
   defaultCreditLimit: true,
+  notifyBeforeDue: true,
+  alertDaysBeforeDue: true,
+  dailyOverdueAlertEnabled: true,
+  dailyAlertTime: true,
   createdAt: true,
   updatedAt: true,
 } as const satisfies Prisma.BusinessSelect;
@@ -36,6 +40,10 @@ export function toBusinessProfile(row: BusinessProfileRow): BusinessProfile {
     timezone: row.timezone,
     defaultTermDays: row.defaultTermDays,
     defaultCreditLimit: row.defaultCreditLimit === null ? null : row.defaultCreditLimit.toFixed(2),
+    notifyBeforeDue: row.notifyBeforeDue,
+    alertDaysBeforeDue: row.alertDaysBeforeDue,
+    dailyOverdueAlertEnabled: row.dailyOverdueAlertEnabled,
+    dailyAlertTime: row.dailyAlertTime,
     createdAt: row.createdAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),
   };

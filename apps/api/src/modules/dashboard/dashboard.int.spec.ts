@@ -18,6 +18,7 @@ import {
   type DashboardQueryInput,
 } from '@fio/shared';
 import { PrismaService } from '../../prisma/prisma.service.js';
+import { AlertsService } from '../alerts/alerts.service.js';
 import { ClientsService } from '../clients/clients.service.js';
 import { AccountLedgerService } from '../ledger/account-ledger.service.js';
 import { DashboardService } from './dashboard.service.js';
@@ -33,7 +34,7 @@ try {
 
 const ledger = new AccountLedgerService(prisma);
 const clients = new ClientsService(prisma);
-const dashboard = new DashboardService(prisma);
+const dashboard = new DashboardService(prisma, new AlertsService(prisma));
 const TZ = 'America/La_Paz';
 const today = () => localIsoDate(new Date(), TZ);
 const businesses: string[] = [];

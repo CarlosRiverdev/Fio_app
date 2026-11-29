@@ -11,6 +11,7 @@ import {
 } from '@fio/shared'
 import { CurrencyPills, IconInput, PhoneField, TermPills } from '@/components/forms/fields'
 import { LogoPicker } from '@/components/forms/LogoPicker'
+import { AlertPreferencesCard } from '@/components/settings/AlertPreferencesCard'
 import { PageHeader } from '@/components/layout/PageHeader'
 import { Skeleton } from '@/components/ui/skeleton'
 import { useAuth } from '@/auth/auth-context'
@@ -193,6 +194,8 @@ export function SettingsPage() {
             />
             <TermPills value={form.defaultTermDays} onChange={(v) => set('defaultTermDays', v)} />
           </section>
+
+          {business ? <AlertPreferencesCard key={business.updatedAt} business={business} /> : null}
 
           <button
             type="submit"

@@ -69,6 +69,11 @@ export class BusinessService {
     if (dto.currency !== undefined) data.currency = dto.currency;
     if (dto.defaultTermDays !== undefined) data.defaultTermDays = dto.defaultTermDays;
     if (dto.logoBase64 !== undefined) data.logoUrl = dto.logoBase64;
+    // Preferencias de alertas (RF-06.1): afectan la próxima sincronización de /alerts.
+    if (dto.notifyBeforeDue !== undefined) data.notifyBeforeDue = dto.notifyBeforeDue;
+    if (dto.alertDaysBeforeDue !== undefined) data.alertDaysBeforeDue = dto.alertDaysBeforeDue;
+    if (dto.dailyOverdueAlertEnabled !== undefined) data.dailyOverdueAlertEnabled = dto.dailyOverdueAlertEnabled;
+    if (dto.dailyAlertTime !== undefined) data.dailyAlertTime = dto.dailyAlertTime;
     if (dto.defaultCreditLimit !== undefined) {
       // String -> Decimal directo: jamás pasa por Number/float.
       data.defaultCreditLimit = dto.defaultCreditLimit === null ? null : new Prisma.Decimal(dto.defaultCreditLimit);
