@@ -302,7 +302,12 @@ export function VoiceAssistantOverlay({ onClose }: { onClose: () => void }) {
             onClose={onClose}
           />
         ) : view.kind === 'reminder' ? (
-          <ReminderCard client={view.client} onClose={onClose} onAccount={() => { onClose(); navigate(`/clients/${view.client.id}`) }} />
+          <ReminderCard
+            client={view.client}
+            onClose={onClose}
+            onAccount={() => { onClose(); navigate(`/clients/${view.client.id}`) }}
+            onPrepare={() => { onClose(); navigate(`/reminders?clientId=${view.client.id}`) }}
+          />
         ) : view.kind === 'payment-pick' ? (
           <>
             <h2 className="text-[1.1rem] font-bold text-slate-900">¿A quién le cobras?</h2>
@@ -534,7 +539,17 @@ function QueryCard({ client, onAccount, onPay, onClose }: { client: VoiceMatched
   )
 }
 
-function ReminderCard({ client: c, onClose, onAccount }: { client: VoiceMatchedClient; onClose: () => void; onAccount: () => void }) {
+function ReminderCard({
+  client: c,
+  onClose,
+  onAccount,
+  onPrepare,
+}: {
+  client: VoiceMatchedClient
+  onClose: () => void
+  onAccount: () => void
+  onPrepare: () => void
+}) {
   const { business } = useAuth()
   const currency = business?.currency ?? 'Bs.'
   const owes = /^\d/.test(c.balance) && /[1-9]/.test(c.balance)
@@ -565,21 +580,27 @@ function ReminderCard({ client: c, onClose, onAccount }: { client: VoiceMatchedC
       ) : null}
       <div className="mt-4 grid grid-cols-2 gap-2.5">
         <SecondaryButton onClick={onAccount}>Ver cuenta</SecondaryButton>
-        {url ? (
-          <a
-            href={url}
-            target="_blank"
-            rel="noopener noreferrer"
-            onClick={onClose}
-            className="flex min-h-12 items-center justify-center gap-1.5 rounded-2xl bg-[#F59E0B] px-3 text-[0.95rem] font-semibold text-white shadow-sm active:scale-[0.98]"
-          >
-            <WhatsAppIcon className="size-5" strokeWidth={2} /> Enviar recordatorio
-          </a>
-        ) : (
-          <SecondaryButton onClick={onClose}>Cerrar</SecondaryButton>
-        )}
+        <button
+          type="button"
+          onClick={onPrepare}
+          className="flex min-h-12 items-center justify-center gap-1.5 rounded-2xl bg-[#F59E0B] px-3 text-[0.95rem] font-semibold text-white shadow-sm active:scale-[0.98]"
+        >
+          <WhatsAppIcon className="size-5" strokeWidth={2} /> Recordatorio
+        </button>
       </div>
-      {url ? <TextLink onClick={onClose}>Cerrar</TextLink> : null}
+      {/* Acceso rápido: abre WhatsApp directo con la plantilla por defecto del tono recomendado. */}
+      {url ? (
+        <a
+          href={url}
+          target="_blank"
+          rel="noopener noreferrer"
+          onClick={onClose}
+          className="mt-1 flex min-h-11 items-center justify-center gap-1.5 text-[0.92rem] font-semibold text-primary"
+        >
+          Enviar ya por WhatsApp
+        </a>
+      ) : null}
+      <TextLink onClick={onClose}>Cerrar</TextLink>
     </>
   )
 }

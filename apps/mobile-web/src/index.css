@@ -186,3 +186,11 @@
   padding-left: var(--safe-left);
   padding-right: var(--safe-right);
 }
+
+/* Filas de chips desplazables sin barra visible (la página nunca hace scroll horizontal). */
+@utility no-scrollbar {
+  scrollbar-width: none;
+  &::-webkit-scrollbar {
+    display: none;
+  }
+}

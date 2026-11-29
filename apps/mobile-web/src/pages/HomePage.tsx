@@ -3,7 +3,6 @@ import { Bell, Check, ChevronRight, CreditCard, Filter, Plus, Search, User, User
 import { Link, useNavigate } from 'react-router-dom'
 import {
   formatMoneyParts,
-  localIsoDate,
   type DashboardResponse,
   type DashboardStatusFilter,
   type RecentAccountItem,
@@ -22,9 +21,8 @@ import { useAuth } from '@/auth/auth-context'
 import { api, ApiError } from '@/lib/api-client'
 import { onLedgerChanged } from '@/lib/ledger-events'
 import { amountColor } from '@/lib/client-display'
-import { buildReminderText } from '@/lib/reminder'
+import { syncDailyAlertNotification } from '@/lib/local-alerts'
 import { cn } from '@/lib/utils'
-import { whatsappUrl } from '@/lib/whatsapp'
 
 const STATUS_OPTIONS: { value: DashboardStatusFilter; label: string }[] = [
   { value: 'ALL', label: 'Todos' },
@@ -33,7 +31,7 @@ const STATUS_OPTIONS: { value: DashboardStatusFilter; label: string }[] = [
   { value: 'UP_TO_DATE', label: 'Al corriente' },
 ]
 
-type SheetKind = 'fio' | 'pay' | 'reminder' | 'alerts' | null
+type SheetKind = 'fio' | 'pay' | null
 
 /** Panel principal (RF-02) fiel a home2.jpg; la barra inferior conserva el micrófono (RF-05.1). */
 export function HomePage() {
@@ -75,6 +73,11 @@ export function HomePage() {
   }, [search, status, tick])
 
   const kpis = data?.kpis
+  // Reprograma el aviso diario (Android) con el conteo real de alertas sin leer.
+  const unreadAlerts = kpis?.alertsCount
+  useEffect(() => {
+    if (business && unreadAlerts !== undefined) void syncDailyAlertNotification(business, unreadAlerts)
+  }, [business, unreadAlerts])
   const filtered = status !== 'ALL' || search.trim() !== ''
   const isNewBusiness = data !== null && !filtered && data.recentAccounts.length === 0
   const close = (o: boolean) => !o && setSheet(null)
@@ -89,8 +92,8 @@ export function HomePage() {
         </div>
         <button
           type="button"
-          onClick={() => setSheet('alerts')}
-          aria-label={kpis?.alertsCount ? `Alertas: ${kpis.alertsCount}` : 'Alertas'}
+          onClick={() => navigate('/alerts')}
+          aria-label={kpis?.alertsCount ? `Alertas de cobranza: ${kpis.alertsCount} sin leer` : 'Alertas de cobranza'}
           className="relative flex size-11 shrink-0 items-center justify-center rounded-full text-slate-700 hover:bg-muted"
         >
           <Bell className="size-6" strokeWidth={1.75} />
@@ -179,7 +182,7 @@ export function HomePage() {
         <QuickAction label="Registrar Pago" color="bg-[#3B82F6] shadow-blue-500/30" onClick={() => setSheet('pay')}>
           <CreditCard className="size-6" strokeWidth={2} />
         </QuickAction>
-        <QuickAction label="Recordatorio" color="bg-[#F59E0B] shadow-amber-500/30" onClick={() => setSheet('reminder')}>
+        <QuickAction label="Recordatorio" color="bg-[#F59E0B] shadow-amber-500/30" onClick={() => navigate('/reminders')}>
           <WhatsAppIcon className="size-7" strokeWidth={2} />
         </QuickAction>
         <QuickAction label="Clientes" color="bg-[#8B5CF6] shadow-violet-500/30" onClick={() => navigate('/clients')}>
@@ -258,51 +261,6 @@ export function HomePage() {
         scope="WITH_DEBT"
         empty="Nadie te debe por ahora. 🎉"
         onPick={(c) => navigate(`/clients/${c.id}/pay`)}
-      />
-      <DebtorsSheet
-        open={sheet === 'reminder'}
-        onOpenChange={close}
-        title="Recordatorios"
-        description="Vencidos primero · un toque abre WhatsApp"
-        scope="ALERTS"
-        empty="No hay clientes vencidos ni por vencer."
-        renderAction={(c) => {
-          const url = whatsappUrl(
-            c.phoneCountryCode,
-            c.phoneNumber,
-            buildReminderText({
-              clientName: c.name,
-              balance: c.balance,
-              currency,
-              businessName: business?.name ?? 'nuestro negocio',
-              oldestDueDate: c.oldestDueDate,
-              today: localIsoDate(new Date(), timezone),
-            }),
-          )
-          return url ? (
-            <a
-              href={url}
-              target="_blank"
-              rel="noopener noreferrer"
-              aria-label={`Enviar recordatorio a ${c.name}`}
-              className="flex size-11 shrink-0 items-center justify-center rounded-full bg-[#F59E0B] text-white shadow-sm active:scale-95"
-            >
-              <WhatsAppIcon className="size-5" strokeWidth={2} />
-            </a>
-          ) : (
-            <span className="w-14 shrink-0 text-center text-[0.72rem] leading-tight text-slate-400">Sin teléfono</span>
-          )
-        }}
-      />
-      <DebtorsSheet
-        open={sheet === 'alerts'}
-        onOpenChange={close}
-        title="Alertas"
-        description="Clientes vencidos y por vencer"
-        scope="ALERTS"
-        empty="Todo al día: no hay alertas. ✅"
-        onPick={(c) => navigate(`/clients/${c.id}`)}
-        footerNote={<p className="pt-1 text-center text-xs text-slate-400">Centro completo de alertas en Etapa 5</p>}
       />
     </div>
   )

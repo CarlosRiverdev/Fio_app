@@ -31,3 +31,26 @@ export function formatIsoDate(isoDate: string): string {
     ),
   )
 }
+
+/** "Ahora" | "Hace 5 min" | "Hace 2 horas" | "Ayer" | "Hace 3 días" (tiempo transcurrido real). */
+export function relativeTime(iso: string, timeZone: string, now = new Date()): string {
+  const mins = Math.floor((now.getTime() - Date.parse(iso)) / 60_000)
+  if (mins < 1) return 'Ahora'
+  if (mins < 60) return `Hace ${mins} min`
+  const hours = Math.floor(mins / 60)
+  if (hours < 24) return hours === 1 ? 'Hace 1 hora' : `Hace ${hours} horas`
+  return relativeDay(iso, timeZone, now)
+}
+
+/** "2026-11-28" -> "sábado" (fecha de calendario). */
+export function weekdayName(isoDate: string): string {
+  return new Intl.DateTimeFormat('es', { timeZone: 'UTC', weekday: 'long' }).format(new Date(`${isoDate}T00:00:00Z`))
+}
+
+/** Hora local "09:41 a.m." para la burbuja de WhatsApp. */
+export function clockTime(now: Date, timeZone?: string): string {
+  return new Intl.DateTimeFormat('es', { timeZone, hour: '2-digit', minute: '2-digit', hour12: true })
+    .format(now)
+    .replace(/\s*a\.?\s*m\.?/i, ' a.m.')
+    .replace(/\s*p\.?\s*m\.?/i, ' p.m.')
+}

@@ -20,7 +20,7 @@ import { api, ApiError } from '@/lib/api-client'
 import { METHOD_LABEL } from '@/lib/client-display'
 import { formatIsoDate, movementDateTime } from '@/lib/dates'
 import { cn } from '@/lib/utils'
-import { formatPhone, whatsappUrl } from '@/lib/whatsapp'
+import { formatPhone } from '@/lib/whatsapp'
 
 /** Detalle de cliente / estado de cuenta (RF-03, RF-04). Vista enfocada, sin barra inferior. */
 export function ClientDetailPage() {
@@ -55,7 +55,6 @@ export function ClientDetailPage() {
 
   const { client } = data
   const credit = client.balance.startsWith('-')
-  const wa = whatsappUrl(client.phoneCountryCode, client.phoneNumber)
   const overLimit = data.effectiveCreditLimit !== null && compareAmounts(client.balance, data.effectiveCreditLimit) > 0
 
   async function deactivate() {
@@ -112,16 +111,14 @@ export function ClientDetailPage() {
               ) : null}
             </div>
           </div>
-          {wa ? (
-            <a
-              href={wa}
-              target="_blank"
-              rel="noopener noreferrer"
-              aria-label={`Escribir a ${client.name} por WhatsApp`}
+          {client.isActive ? (
+            <Link
+              to={`/reminders?clientId=${client.id}`}
+              aria-label={`Enviar recordatorio por WhatsApp a ${client.name}`}
               className="flex size-14 shrink-0 items-center justify-center rounded-full bg-primary text-white shadow-md shadow-primary/30 active:scale-95"
             >
               <WhatsAppIcon className="size-7" strokeWidth={2} />
-            </a>
+            </Link>
           ) : null}
         </section>
 
