@@ -32,6 +32,8 @@ interface RequestOptions {
   /** false = no inyecta Bearer ni intenta refresh (endpoints públicos de auth). */
   auth?: boolean
   signal?: AbortSignal
+  /** true = devuelve el Response crudo (descargas binarias). */
+  raw?: boolean
 }
 
 /**
@@ -123,6 +125,7 @@ export async function apiRequest<T>(path: string, opts: RequestOptions = {}): Pr
     if (err.status === 403 && err.code === 'ONBOARDING_REQUIRED') emit('onboarding-required')
     throw err
   }
+  if (opts.raw) return res as T
   if (res.status === 204) return undefined as T
   return (await res.json()) as T
 }
