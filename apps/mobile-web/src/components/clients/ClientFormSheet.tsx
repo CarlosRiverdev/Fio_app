@@ -26,10 +26,12 @@ interface Form {
 }
 type Field = keyof Form
 
-const fromClient = (c?: ClientSummary | null): Form => ({
-  name: c?.name ?? '',
+type Initial = { name?: string; phoneNumber?: string }
+
+const fromClient = (c?: ClientSummary | null, initial?: Initial): Form => ({
+  name: c?.name ?? initial?.name ?? '',
   phoneCountryCode: c?.phoneCountryCode ?? DEFAULT_PHONE_COUNTRY_CODE,
-  phoneNumber: c?.phoneNumber ?? '',
+  phoneNumber: c?.phoneNumber ?? initial?.phoneNumber ?? '',
   creditLimit: c?.creditLimit ?? '',
   notes: c?.notes ?? '',
 })
@@ -39,10 +41,12 @@ interface Props {
   onOpenChange: (open: boolean) => void
   /** Si viene, edita; si no, crea. */
   client?: ClientSummary | null
+  /** Precarga al crear (p. ej. el texto de una búsqueda sin resultados). */
+  initial?: Initial
   onSaved: (client: ClientSummary) => void
 }
 
-export function ClientFormSheet({ open, onOpenChange, client, onSaved }: Props) {
+export function ClientFormSheet({ open, onOpenChange, client, initial, onSaved }: Props) {
   return (
     <BottomSheet
       open={open}
@@ -50,16 +54,16 @@ export function ClientFormSheet({ open, onOpenChange, client, onSaved }: Props) 
       title={client ? 'Editar cliente' : 'Nuevo cliente'}
       description={client ? 'Actualiza sus datos de contacto y crédito' : 'Agrégalo a tu libreta para fiarle'}
     >
-      <ClientForm client={client} onClose={() => onOpenChange(false)} onSaved={onSaved} />
+      <ClientForm client={client} initial={initial} onClose={() => onOpenChange(false)} onSaved={onSaved} />
     </BottomSheet>
   )
 }
 
 /** Se monta en cada apertura del sheet: el estado inicial siempre refleja al cliente actual. */
-function ClientForm({ client, onClose, onSaved }: Pick<Props, 'client' | 'onSaved'> & { onClose: () => void }) {
+function ClientForm({ client, initial, onClose, onSaved }: Pick<Props, 'client' | 'initial' | 'onSaved'> & { onClose: () => void }) {
   const { business } = useAuth()
   const currency = business?.currency ?? 'Bs.'
-  const [form, setForm] = useState<Form>(() => fromClient(client))
+  const [form, setForm] = useState<Form>(() => fromClient(client, initial))
   const [errors, setErrors] = useState<FieldErrors<Field>>({})
   const [saving, setSaving] = useState(false)
 

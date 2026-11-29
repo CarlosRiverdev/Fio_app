@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
-import { CalendarDays, CalendarPlus, Loader2, NotebookText, Phone, Search, UserPlus, X } from 'lucide-react'
+import { CalendarPlus, Loader2, NotebookText, Phone, Search, UserPlus, X } from 'lucide-react'
 import { toast } from 'sonner'
 import {
   CreateFioSchema,
@@ -16,9 +16,9 @@ import {
 } from '@fio/shared'
 import { ClientAvatar } from '@/components/clients/ClientAvatar'
 import { BottomSheet, BottomSheetBody, BottomSheetFooter } from '@/components/ledger/BottomSheet'
+import { DueDatePicker } from '@/components/ledger/DueDatePicker'
 import { useAuth } from '@/auth/auth-context'
 import { api, ApiError } from '@/lib/api-client'
-import { formatIsoDate } from '@/lib/dates'
 import { zodFieldErrors, type FieldErrors } from '@/lib/form-errors'
 import { newIdempotencyKey } from '@/lib/ids'
 import { cn } from '@/lib/utils'
@@ -142,10 +142,10 @@ function FioForm({
   return (
     <>
       <BottomSheetBody>
-      <form id="fio-form" noValidate onSubmit={onSubmit} className="space-y-5">
+      <form id="fio-form" noValidate onSubmit={onSubmit} className="space-y-4">
         <section>
-          <div className="mb-2 flex items-center justify-between gap-2">
-            <span className="text-[0.95rem] font-semibold text-slate-900">Cliente</span>
+          <div className="mb-1 flex items-center justify-between gap-2">
+            <span className="text-[0.9rem] font-semibold text-slate-900">Cliente</span>
             {selected ? (
               <button type="button" onClick={() => setSelected(null)} className="min-h-11 text-sm font-medium text-primary">
                 Cambiar cliente
@@ -161,16 +161,16 @@ function FioForm({
         </section>
 
         <section>
-          <label htmlFor="fio-amount" className="mb-2 block text-[0.95rem] font-semibold text-slate-900">
+          <label htmlFor="fio-amount" className="mb-1.5 block text-[0.9rem] font-semibold text-slate-900">
             Monto
           </label>
           <div
             className={cn(
-              'flex h-20 items-center gap-3 rounded-2xl border-2 bg-card px-5 transition focus-within:border-primary/70',
+              'flex h-16 items-center gap-3 rounded-xl border-2 bg-card px-4 transition focus-within:border-primary/70',
               errors.amount ? 'border-destructive/70' : 'border-slate-200',
             )}
           >
-            <span className="money text-2xl font-medium text-slate-500">{money.symbol}</span>
+            <span className="money text-xl font-medium text-slate-500">{money.symbol}</span>
             <input
               ref={amountRef}
               id="fio-amount"
@@ -183,32 +183,19 @@ function FioForm({
                 setErrors((x) => ({ ...x, amount: undefined }))
               }}
               aria-invalid={Boolean(errors.amount)}
-              className="money h-full min-w-0 flex-1 bg-transparent text-[2.5rem] font-bold text-slate-900 outline-none placeholder:text-slate-300"
+              className="money h-full min-w-0 flex-1 bg-transparent text-[2.1rem] font-bold text-slate-900 outline-none placeholder:text-slate-300"
             />
-            {money.code ? <span className="text-lg font-medium text-slate-500">{money.code}</span> : null}
+            {money.code ? <span className="text-base font-medium text-slate-500">{money.code}</span> : null}
           </div>
           {errors.amount ? <p role="alert" className="mt-1.5 px-1 text-sm text-destructive">{errors.amount}</p> : null}
         </section>
 
         <section>
-          <label htmlFor="fio-due" className="mb-2 block text-[0.95rem] font-semibold text-slate-900">
+          <label htmlFor="fio-due" className="mb-1.5 block text-[0.9rem] font-semibold text-slate-900">
             Fecha de vencimiento
           </label>
-          <div className="relative flex h-14 items-center gap-3 rounded-2xl border-2 border-slate-200 bg-card px-4 focus-within:border-primary/70">
-            <CalendarDays className="size-5 text-slate-500" aria-hidden="true" />
-            <span className="flex-1 text-[1.05rem] text-slate-900">{formatIsoDate(dueDate)}</span>
-            {/* Date picker nativo encima (abre el selector del sistema). */}
-            <input
-              id="fio-due"
-              type="date"
-              min={today}
-              value={dueDate}
-              onChange={(e) => e.target.value && setDueDate(e.target.value)}
-              className="absolute inset-0 cursor-pointer opacity-0"
-              aria-label="Fecha de vencimiento"
-            />
-          </div>
-          <div role="radiogroup" aria-label="Plazos rápidos" className="mt-3 grid grid-cols-3 gap-2">
+          <DueDatePicker id="fio-due" value={dueDate} min={today} onChange={setDueDate} />
+          <div role="radiogroup" aria-label="Plazos rápidos" className="mt-2 grid grid-cols-3 gap-2">
             {chips.map((c) => {
               const active = c.date === dueDate
               return (
@@ -219,7 +206,7 @@ function FioForm({
                   aria-checked={active}
                   onClick={() => setDueDate(c.date)}
                   className={cn(
-                    'h-11 rounded-xl border-2 text-[0.95rem] font-medium transition',
+                    'h-11 rounded-xl border-2 text-[0.9rem] font-medium transition',
                     active ? 'border-primary bg-accent text-primary' : 'border-transparent bg-muted text-slate-800',
                   )}
                 >
@@ -231,10 +218,10 @@ function FioForm({
         </section>
 
         <section>
-          <label htmlFor="fio-notes" className="mb-2 block text-[0.95rem] font-semibold text-slate-900">
+          <label htmlFor="fio-notes" className="mb-1.5 block text-[0.9rem] font-semibold text-slate-900">
             Notas o productos (opcional)
           </label>
-          <div className="flex gap-3 rounded-2xl border-2 border-slate-200 bg-card px-4 py-3 focus-within:border-primary/70">
+          <div className="flex gap-3 rounded-xl border-2 border-slate-200 bg-card px-3.5 py-2.5 focus-within:border-primary/70">
             <NotebookText className="mt-0.5 size-5 shrink-0 text-slate-500" aria-hidden="true" />
             <textarea
               id="fio-notes"
@@ -243,10 +230,10 @@ function FioForm({
               value={notes}
               onChange={(e) => setNotes(e.target.value)}
               placeholder="Pan, leche, huevos…"
-              className="min-w-0 flex-1 resize-none bg-transparent text-base outline-none placeholder:text-slate-400"
+              className="min-h-11 min-w-0 flex-1 resize-none bg-transparent text-[0.95rem] outline-none placeholder:text-slate-400"
             />
           </div>
-          <p className="money mt-1 text-right text-sm text-slate-500">
+          <p className="money mt-0.5 text-right text-xs text-slate-500">
             {notes.length}/{FIO_NOTES_MAX}
           </p>
         </section>
@@ -258,7 +245,7 @@ function FioForm({
             type="button"
             onClick={onClose}
             disabled={saving}
-            className="h-13 rounded-2xl border-2 border-slate-300 text-base font-semibold text-slate-800 disabled:opacity-60"
+            className="h-12 rounded-xl border-2 border-slate-300 text-base font-semibold text-slate-800 disabled:opacity-60"
           >
             Cancelar
           </button>
@@ -267,7 +254,7 @@ function FioForm({
             form="fio-form"
             disabled={saving}
             aria-busy={saving}
-            className="flex h-13 items-center justify-center gap-2 rounded-2xl bg-primary text-base font-semibold text-primary-foreground shadow-md shadow-primary/25 disabled:opacity-60"
+            className="flex h-12 items-center justify-center gap-2 rounded-xl bg-primary text-base font-semibold text-primary-foreground shadow-md shadow-primary/25 disabled:opacity-60"
           >
             {saving ? <Loader2 className="size-5 animate-spin" aria-hidden="true" /> : <CalendarPlus className="size-5" aria-hidden="true" />}
             {saving ? 'Guardando…' : 'Guardar Fío'}
@@ -282,10 +269,10 @@ function SelectedClientCard({ selected, onClear }: { selected: Selected; onClear
   const name = selected.kind === 'existing' ? selected.client.name : selected.name
   const phone = selected.kind === 'existing' ? formatPhone(selected.client.phoneCountryCode, selected.client.phoneNumber) : null
   return (
-    <div className="flex items-center gap-3 rounded-2xl bg-muted px-3 py-3">
-      <ClientAvatar name={name} seed={selected.kind === 'existing' ? selected.client.id : name} className="size-14 text-lg" />
+    <div className="flex items-center gap-3 rounded-xl bg-muted px-3 py-2">
+      <ClientAvatar name={name} seed={selected.kind === 'existing' ? selected.client.id : name} className="size-11 text-base" />
       <div className="min-w-0 flex-1">
-        <p className="truncate text-[1.05rem] font-medium text-slate-900">{name}</p>
+        <p className="truncate text-[0.98rem] font-medium text-slate-900">{name}</p>
         {phone ? (
           <p className="mt-0.5 flex items-center gap-1.5 text-sm text-slate-600">
             <Phone className="size-3.5" aria-hidden="true" /> <span className="money">{phone}</span>
@@ -331,7 +318,7 @@ function ClientPicker({ onPick }: { onPick: (s: Selected) => void }) {
 
   return (
     <div>
-      <div className="flex h-13 items-center gap-3 rounded-2xl border-2 border-slate-200 bg-card px-4 focus-within:border-primary/70">
+      <div className="flex h-12 items-center gap-3 rounded-xl border-2 border-slate-200 bg-card px-3.5 focus-within:border-primary/70">
         <Search className="size-5 text-slate-500" aria-hidden="true" />
         <input
           value={q}
@@ -348,7 +335,7 @@ function ClientPicker({ onPick }: { onPick: (s: Selected) => void }) {
             <button
               type="button"
               onClick={() => onPick({ kind: 'new', name })}
-              className="flex min-h-13 w-full items-center gap-3 rounded-xl px-3 text-left text-primary hover:bg-accent"
+              className="flex min-h-11 w-full items-center gap-3 rounded-xl px-3 text-left text-[0.95rem] text-primary hover:bg-accent"
             >
               <UserPlus className="size-5 shrink-0" aria-hidden="true" />
               <span className="min-w-0 truncate font-medium">+ Crear cliente rápido “{name}”</span>
@@ -360,7 +347,7 @@ function ClientPicker({ onPick }: { onPick: (s: Selected) => void }) {
             <button
               type="button"
               onClick={() => onPick({ kind: 'existing', client: c })}
-              className="flex min-h-14 w-full items-center gap-3 rounded-xl px-2 text-left hover:bg-muted"
+              className="flex min-h-12 w-full items-center gap-3 rounded-xl px-2 text-left hover:bg-muted"
             >
               <ClientAvatar name={c.name} seed={c.id} className="size-10 text-sm" />
               <span className="min-w-0 flex-1">

@@ -25,14 +25,17 @@ export function BottomSheet({ open, onOpenChange, title, description, children }
       <SheetContent
         side="bottom"
         showCloseButton={false}
+        // Sin autofoco al abrir: evita el anillo de foco en el primer botón y que el
+        // teclado móvil aparezca antes de que el usuario toque un campo.
+        onOpenAutoFocus={(e) => e.preventDefault()}
         className="mx-auto max-h-[92dvh] w-full max-w-md gap-0 rounded-t-3xl border-0 bg-card p-0"
       >
         <div className="flex justify-center pt-3 pb-1" aria-hidden="true">
           <span className="h-1.5 w-12 rounded-full bg-slate-300" />
         </div>
-        <div className="px-5 pt-2 pb-3">
-          <SheetTitle className="text-[1.6rem] leading-tight font-bold tracking-tight text-slate-900">{title}</SheetTitle>
-          {description ? <SheetDescription className="mt-1 text-[0.98rem] text-slate-500">{description}</SheetDescription> : null}
+        <div className="px-5 pt-1 pb-2.5">
+          <SheetTitle className="text-[1.45rem] leading-tight font-bold tracking-tight text-slate-900">{title}</SheetTitle>
+          {description ? <SheetDescription className="mt-0.5 text-[0.92rem] text-slate-500">{description}</SheetDescription> : null}
         </div>
         {children}
       </SheetContent>
