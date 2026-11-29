@@ -8,6 +8,7 @@ import { AlertsModule } from './modules/alerts/alerts.module.js';
 import { AuthModule } from './modules/auth/auth.module.js';
 import { BusinessModule } from './modules/business/business.module.js';
 import { ClientsModule } from './modules/clients/clients.module.js';
+import { DashboardModule } from './modules/dashboard/dashboard.module.js';
 import { FiosModule } from './modules/fios/fios.module.js';
 import { GoogleBackupModule } from './modules/google-backup/google-backup.module.js';
 import { PaymentsModule } from './modules/payments/payments.module.js';
@@ -24,6 +25,7 @@ import { PrismaModule } from './prisma/prisma.module.js';
     AuthModule,
     BusinessModule,
     ClientsModule,
+    DashboardModule,
     FiosModule,
     PaymentsModule,
     VoiceAiModule,
