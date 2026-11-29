@@ -1,6 +1,7 @@
 import { BarChart3, BookOpen, House, Mic, Settings, type LucideIcon } from 'lucide-react'
 import { NavLink, Outlet } from 'react-router-dom'
-import { toast } from 'sonner'
+import { useVoiceActions } from '@/components/voice/voice-actions-context'
+import { VoiceActionsProvider } from '@/components/voice/VoiceActionsProvider'
 import { cn } from '@/lib/utils'
 
 interface Tab {
@@ -43,6 +44,15 @@ function TabLink({ to, label, icon: Icon }: Tab) {
 /** Shell móvil: contenido + barra inferior fija con botón central de voz (RF-05.1). */
 export function AppShell() {
   return (
+    <VoiceActionsProvider>
+      <ShellLayout />
+    </VoiceActionsProvider>
+  )
+}
+
+function ShellLayout() {
+  const { openVoice } = useVoiceActions()
+  return (
     <div className="mx-auto flex min-h-dvh w-full max-w-md flex-col">
       <div className="flex-1 pb-[calc(5.5rem+var(--safe-bottom))]">
         <Outlet />
@@ -60,7 +70,7 @@ export function AppShell() {
             <button
               type="button"
               aria-label="Dictar con voz"
-              onClick={() => toast.info('Asistente de voz: disponible en la próxima etapa.')}
+              onClick={openVoice}
               className="-mt-8 flex size-16 items-center justify-center rounded-full bg-[#059669] text-white shadow-lg ring-4 shadow-primary/40 ring-background transition hover:bg-[#047857] focus-visible:ring-primary/40 focus-visible:outline-none active:scale-95"
             >
               <Mic className="size-7" strokeWidth={2} />
