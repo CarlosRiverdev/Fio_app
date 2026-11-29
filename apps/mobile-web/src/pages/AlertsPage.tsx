@@ -83,7 +83,7 @@ export function AlertsPage() {
 
   return (
     <div className="mx-auto min-h-dvh w-full max-w-md pb-safe">
-      <header className="sticky top-0 z-30 flex items-center gap-1 bg-background/95 px-2 pt-[calc(0.5rem+var(--safe-top))] pb-2 backdrop-blur">
+      <header className="sticky top-0 z-30 flex items-center gap-1 bg-background px-2 pt-[calc(0.5rem+var(--safe-top))] pb-2">
         <button type="button" onClick={back} aria-label="Volver" className="flex size-11 shrink-0 items-center justify-center rounded-full text-slate-800 hover:bg-muted">
           <ArrowLeft className="size-6" />
         </button>

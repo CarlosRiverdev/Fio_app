@@ -8,3 +8,4 @@ export * from './clients';
 export * from './ledger';
 export * from './dashboard';
 export * from './alerts';
+export * from './reports';

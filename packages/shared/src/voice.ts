@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { isValidTimeZone } from './business';
 import { debtStatusSchema } from './clients';
 import { PaymentMethod, VoiceFallbackCode, VoiceIntentType, VoiceParseStatus } from './enums';
 
@@ -20,15 +21,6 @@ export const DEFAULT_VOICE_TIMEZONE = 'America/La_Paz';
 /** Etiqueta que la UI debe mostrar en los campos prellenados por la IA. */
 export const VOICE_AI_FILLED_LABEL = 'Completado por IA';
 
-/** Acepta zonas IANA ("America/La_Paz") u offsets ISO ("-04:00"). */
-export function isValidTimeZone(tz: string): boolean {
-  try {
-    new Intl.DateTimeFormat('en-US', { timeZone: tz });
-    return true;
-  } catch {
-    return false;
-  }
-}
 
 /** Quita caracteres de control, normaliza Unicode (NFC) y colapsa espacios. */
 export function sanitizeTranscript(raw: string): string {

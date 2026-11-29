@@ -3,7 +3,7 @@ import type { Prisma } from '../../generated/prisma/client.js';
 
 /**
  * Whitelist de columnas públicas del negocio. Se usa SIEMPRE `select` (nunca
- * el modelo completo) para que secretos como `googleRefreshTokenEnc` no puedan
+ * el modelo completo) para que secretos como `driveRefreshTokenEnc` no puedan
  * filtrarse aunque se agreguen columnas nuevas.
  */
 export const BUSINESS_PROFILE_SELECT = {

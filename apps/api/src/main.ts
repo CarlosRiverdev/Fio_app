@@ -12,7 +12,7 @@ async function bootstrap() {
   app.setGlobalPrefix('api');
   // Logo del negocio viaja como data URL (<= 300 KB binario ≈ 410 KB base64).
   app.useBodyParser('json', { limit: '1mb' });
-  app.enableCors({ origin: buildCorsOrigins(config), credentials: true });
+  app.enableCors({ origin: buildCorsOrigins(config), credentials: true, exposedHeaders: ['Content-Disposition'] });
   app.useGlobalPipes(
     new ValidationPipe({ whitelist: true, forbidNonWhitelisted: true, transform: true }),
   );

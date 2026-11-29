@@ -69,6 +69,7 @@ export class BusinessService {
     if (dto.currency !== undefined) data.currency = dto.currency;
     if (dto.defaultTermDays !== undefined) data.defaultTermDays = dto.defaultTermDays;
     if (dto.logoBase64 !== undefined) data.logoUrl = dto.logoBase64;
+    if (dto.timezone !== undefined) data.timezone = dto.timezone;
     // Preferencias de alertas (RF-06.1): afectan la próxima sincronización de /alerts.
     if (dto.notifyBeforeDue !== undefined) data.notifyBeforeDue = dto.notifyBeforeDue;
     if (dto.alertDaysBeforeDue !== undefined) data.alertDaysBeforeDue = dto.alertDaysBeforeDue;

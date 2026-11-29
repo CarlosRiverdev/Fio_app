@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from 'react'
-import { BellRing, ChevronRight, Loader2 } from 'lucide-react'
+import { Bell, ChevronRight, Loader2 } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import { toast } from 'sonner'
 import { ALERT_DAYS_OPTIONS, UpdateBusinessSchema, dailyAlertTimeSchema, type BusinessProfile, type UpdateBusinessInput } from '@fio/shared'
@@ -10,6 +10,7 @@ import { useAuth } from '@/auth/auth-context'
 import { api, ApiError } from '@/lib/api-client'
 import { syncDailyAlertNotification } from '@/lib/local-alerts'
 import { cn } from '@/lib/utils'
+import { SettingsCard } from './settings-ui'
 
 const DAY_OPTIONS = ALERT_DAYS_OPTIONS.map((d) => ({ value: d, label: `${d} ${d === 1 ? 'día' : 'días'} antes` }))
 
@@ -50,15 +51,12 @@ export function AlertPreferencesCard({ business }: { business: BusinessProfile }
     : [...DAY_OPTIONS, { value: prefs.alertDaysBeforeDue, label: `${prefs.alertDaysBeforeDue} días antes` }]
 
   return (
-    <section aria-labelledby="alerts-prefs-title" className="space-y-1 rounded-3xl bg-card px-4 pt-5 pb-3 shadow-sm ring-1 ring-slate-200/70">
-      <div className="mb-2 flex items-center gap-2">
-        <BellRing className="size-5 text-primary" aria-hidden="true" />
-        <h2 id="alerts-prefs-title" className="flex-1 text-base font-semibold text-slate-900">
-          Alertas y Recordatorios Automáticos
-        </h2>
-        {saving ? <Loader2 className="size-4 animate-spin text-slate-400" aria-label="Guardando" /> : null}
-      </div>
-      <p className="-mt-1 mb-1 text-[0.8rem] text-slate-500">Se guardan al instante.</p>
+    <SettingsCard
+      icon={Bell}
+      title="Alertas y Recordatorios Automáticos"
+      subtitle="Mantén el control de tus cuentas"
+      action={saving ? <Loader2 className="size-4 shrink-0 animate-spin text-slate-400" aria-label="Guardando" /> : undefined}
+    >
 
       <SwitchRow
         id="notify-before-due"
@@ -107,12 +105,14 @@ export function AlertPreferencesCard({ business }: { business: BusinessProfile }
       </div>
 
       <div className="border-t border-slate-100" />
-      <Link to="/settings/templates" className="-mx-1 flex min-h-14 items-center gap-3 rounded-xl px-1 text-[0.95rem] font-semibold text-primary active:bg-muted">
-        <WhatsAppIcon className="size-5 shrink-0" strokeWidth={2} aria-hidden="true" />
+      <Link to="/settings/templates" className="-mx-1 flex min-h-16 items-center gap-3 rounded-xl px-1 text-[0.97rem] text-slate-800 active:bg-muted">
+        <span aria-hidden="true" className="flex size-10 shrink-0 items-center justify-center rounded-full bg-accent text-primary">
+          <WhatsAppIcon className="size-5" strokeWidth={2} />
+        </span>
         <span className="flex-1">Personalizar plantillas de WhatsApp</span>
-        <ChevronRight className="size-5 shrink-0" aria-hidden="true" />
+        <ChevronRight className="size-5 shrink-0 text-slate-400" aria-hidden="true" />
       </Link>
-    </section>
+    </SettingsCard>
   )
 }
 

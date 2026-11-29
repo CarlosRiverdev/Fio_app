@@ -185,7 +185,7 @@ export function VoiceAssistantOverlay({ onClose }: { onClose: () => void }) {
         aria-label="Cerrar asistente"
         tabIndex={-1}
         onClick={() => void cancel()}
-        className="absolute inset-0 cursor-default bg-slate-900/50 backdrop-blur-[1px] animate-in fade-in-0"
+        className="absolute inset-0 cursor-default bg-slate-900/50 animate-in fade-in-0"
       />
       <section className="relative mx-3 mb-[calc(0.75rem+var(--safe-bottom))] w-full max-w-md rounded-3xl bg-card px-5 pt-6 pb-4 shadow-2xl ring-1 ring-emerald-500/40 animate-in fade-in-0 slide-in-from-bottom-6">
         {view.kind === 'listening' ? (

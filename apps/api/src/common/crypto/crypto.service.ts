@@ -4,7 +4,7 @@ import { createCipheriv, createDecipheriv, randomBytes } from 'node:crypto';
 import type { Env } from '../../config/env.validation.js';
 
 /**
- * AES-256-GCM para secretos en BD (p. ej. Business.googleRefreshTokenEnc).
+ * AES-256-GCM para secretos en BD (p. ej. Business.driveRefreshTokenEnc).
  * Formato: base64(iv).base64(authTag).base64(ciphertext)
  */
 @Injectable()

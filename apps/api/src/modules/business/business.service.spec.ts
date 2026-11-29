@@ -173,20 +173,20 @@ describe('PATCH /business — validación (StandardSchemaValidationPipe)', () =>
 });
 
 describe('Serialización del perfil — sin secretos', () => {
-  it('la whitelist no incluye googleRefreshTokenEnc ni passwordHash', () => {
-    expect(BUSINESS_PROFILE_SELECT).not.toHaveProperty('googleRefreshTokenEnc');
+  it('la whitelist no incluye driveRefreshTokenEnc ni passwordHash', () => {
+    expect(BUSINESS_PROFILE_SELECT).not.toHaveProperty('driveRefreshTokenEnc');
     expect(BUSINESS_PROFILE_SELECT).not.toHaveProperty('passwordHash');
-    expect(BUSINESS_PROFILE_SELECT).not.toHaveProperty('googleAccountEmail');
+    expect(BUSINESS_PROFILE_SELECT).not.toHaveProperty('driveEmail');
   });
 
   it('GET usa la whitelist y la respuesta no filtra secretos aunque la fila los trajera', async () => {
     const { service, prisma } = setup();
     prisma.business.findUnique.mockResolvedValue(
-      row({ googleRefreshTokenEnc: 'iv.tag.secret', passwordHash: 'argon', defaultCreditLimit: new Prisma.Decimal('100.5') }),
+      row({ driveRefreshTokenEnc: 'iv.tag.secret', passwordHash: 'argon', defaultCreditLimit: new Prisma.Decimal('100.5') }),
     );
     const out = await service.get(BUSINESS_ID);
     expect(prisma.business.findUnique).toHaveBeenCalledWith(expect.objectContaining({ select: BUSINESS_PROFILE_SELECT }));
-    expect(out).not.toHaveProperty('googleRefreshTokenEnc');
+    expect(out).not.toHaveProperty('driveRefreshTokenEnc');
     expect(out).not.toHaveProperty('passwordHash');
     expect(JSON.stringify(out)).not.toContain('secret');
     expect(out.defaultCreditLimit).toBe('100.50');

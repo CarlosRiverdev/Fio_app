@@ -192,7 +192,7 @@ export function RemindersPage() {
 
   return (
     <div className="mx-auto flex min-h-dvh w-full max-w-md flex-col">
-      <header className="sticky top-0 z-30 grid grid-cols-[2.75rem_1fr_2.75rem] items-center bg-background/95 px-3 pt-[calc(0.5rem+var(--safe-top))] pb-2 backdrop-blur">
+      <header className="sticky top-0 z-30 grid grid-cols-[2.75rem_1fr_2.75rem] items-center bg-background px-3 pt-[calc(0.5rem+var(--safe-top))] pb-2">
         <button type="button" onClick={back} aria-label="Volver" className="flex size-11 items-center justify-center rounded-full text-slate-800 hover:bg-muted">
           <ArrowLeft className="size-6" />
         </button>
