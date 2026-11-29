@@ -108,7 +108,8 @@ model Business {
 
   // Configuración de alertas
   alertsEnabled      Boolean @default(true)
-  alertDaysBeforeDue Int     @default(2)
+  /// Días de anticipación para marcar a un cliente como PENDING (RF-04.2).
+  alertDaysBeforeDue Int     @default(3)
   alertLimitPercent  Int     @default(80) // avisar al alcanzar X% del límite
   dailySummaryHour   Int? // 0-23, null = desactivado
 

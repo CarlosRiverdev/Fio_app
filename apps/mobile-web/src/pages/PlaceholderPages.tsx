@@ -1,4 +1,4 @@
-import { BarChart3, BookOpen, Wallet, type LucideIcon } from 'lucide-react'
+import { BarChart3, Wallet, type LucideIcon } from 'lucide-react'
 import { PageHeader } from '@/components/layout/PageHeader'
 import { useAuth } from '@/auth/auth-context'
 
@@ -19,15 +19,6 @@ export function HomePage() {
     <>
       <PageHeader title={business?.name ?? 'Inicio'} subtitle="Resumen de tus fíos" />
       <ComingSoon icon={Wallet} text="Aquí verás cuánto te deben y quién está por vencer." />
-    </>
-  )
-}
-
-export function ClientsPage() {
-  return (
-    <>
-      <PageHeader title="Libreta" subtitle="Tus clientes y sus saldos" />
-      <ComingSoon icon={BookOpen} text="Pronto podrás anotar clientes y fíos aquí." />
     </>
   )
 }

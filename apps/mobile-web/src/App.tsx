@@ -11,7 +11,10 @@ import { onSessionEvent } from '@/lib/api-client'
 import { AuthCallbackPage } from '@/pages/AuthCallbackPage'
 import { LoginPage } from '@/pages/LoginPage'
 import { OnboardingPage } from '@/pages/OnboardingPage'
-import { ClientsPage, HomePage, ReportsPage } from '@/pages/PlaceholderPages'
+import { ClientDetailPage } from '@/pages/ClientDetailPage'
+import { ClientsPage } from '@/pages/ClientsPage'
+import { HomePage, ReportsPage } from '@/pages/PlaceholderPages'
+import { RegisterPaymentPage } from '@/pages/RegisterPaymentPage'
 import { SettingsPage } from '@/pages/SettingsPage'
 
 /** Deep link Android (fioapp://auth/callback) + redirecciones por eventos de sesión. */
@@ -66,9 +69,13 @@ export default function App() {
             <Route path="/reports" element={<ReportsPage />} />
             <Route path="/settings" element={<SettingsPage />} />
           </Route>
+          {/* Vistas enfocadas: sin barra inferior. */}
+          <Route path="/clients/:id" element={<RequireBusiness><ClientDetailPage /></RequireBusiness>} />
+          <Route path="/clients/:id/pay" element={<RequireBusiness><RegisterPaymentPage /></RequireBusiness>} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
-        <Toaster richColors position="top-center" />
+        {/* Debajo del encabezado: no tapa "volver" ni el menú ⋯. */}
+        <Toaster richColors position="top-center" mobileOffset={{ top: 'calc(var(--safe-top) + 4rem)' }} offset={{ top: 'calc(var(--safe-top) + 4rem)' }} />
       </AuthProvider>
     </BrowserRouter>
   )

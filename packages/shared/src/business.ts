@@ -114,7 +114,7 @@ export const creditLimitSchema = z
 type PhoneInput = { phoneCountryCode?: unknown; phoneNumber?: unknown };
 
 /** Preprocesa el objeto para normalizar el teléfono según el código de país. */
-function withNormalizedPhone(input: unknown): unknown {
+export function withNormalizedPhone(input: unknown): unknown {
   if (!input || typeof input !== 'object') return input;
   const o = input as PhoneInput;
   if (typeof o.phoneNumber !== 'string') return input;
