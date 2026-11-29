@@ -20,9 +20,30 @@ const envSchema = z.object({
     .string()
     .refine((v) => Buffer.from(v, 'base64').length === 32, 'ENCRYPTION_KEY debe ser 32 bytes base64'),
 
-  GOOGLE_CLIENT_ID: z.string().optional(),
-  GOOGLE_CLIENT_SECRET: z.string().optional(),
-  GOOGLE_REDIRECT_URI: z.string().url().optional(),
+  GOOGLE_CLIENT_ID: z.preprocess(emptyToUndefined, z.string().optional()),
+  GOOGLE_CLIENT_SECRET: z.preprocess(emptyToUndefined, z.string().optional()),
+  /**
+   * Callback del respaldo en Drive: <API>/api/backup/google/callback. Si se omite, se
+   * deriva del ORIGEN de GOOGLE_AUTH_REDIRECT_URI (misma credencial OAuth "Aplicación web").
+   */
+  GOOGLE_DRIVE_REDIRECT_URI: z.preprocess(emptyToUndefined, z.string().url().optional()),
+  /** Callback del login con Google (RF-01): debe estar en "URIs de redirección autorizados". */
+  GOOGLE_AUTH_REDIRECT_URI: z.preprocess(
+    emptyToUndefined,
+    z.string().url().default('http://localhost:3000/api/auth/google/callback'),
+  ),
+
+  /** Origen de la app web; destino de `${FRONTEND_URL}/auth/callback?code=...`. */
+  FRONTEND_URL: z.preprocess(emptyToUndefined, z.string().url().default('http://localhost:5173')),
+  /** Deep link de Android (intent-filter en AndroidManifest.xml). */
+  ANDROID_AUTH_CALLBACK_URL: z.preprocess(emptyToUndefined, z.string().default('fioapp://auth/callback')),
+  /** Deep link de Android al volver de conectar Google Drive. */
+  ANDROID_BACKUP_CALLBACK_URL: z.preprocess(emptyToUndefined, z.string().default('fioapp://backup/callback')),
+  /** POST /api/auth/dev-login. Ignorado (404) si NODE_ENV=production. */
+  AUTH_DEV_LOGIN_ENABLED: z.preprocess(
+    (v) => (typeof v === 'string' ? ['1', 'true', 'yes'].includes(v.trim().toLowerCase()) : v),
+    z.boolean().default(false),
+  ),
 
   /** Proveedor del asistente de voz. Intercambiable sin tocar código. */
   LLM_PROVIDER: z.preprocess(

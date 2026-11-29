@@ -1,4 +1,6 @@
 import { z } from 'zod';
+import { isValidTimeZone } from './business';
+import { debtStatusSchema } from './clients';
 import { PaymentMethod, VoiceFallbackCode, VoiceIntentType, VoiceParseStatus } from './enums';
 
 /* -------------------------------------------------------------------------- */
@@ -19,15 +21,6 @@ export const DEFAULT_VOICE_TIMEZONE = 'America/La_Paz';
 /** Etiqueta que la UI debe mostrar en los campos prellenados por la IA. */
 export const VOICE_AI_FILLED_LABEL = 'Completado por IA';
 
-/** Acepta zonas IANA ("America/La_Paz") u offsets ISO ("-04:00"). */
-export function isValidTimeZone(tz: string): boolean {
-  try {
-    new Intl.DateTimeFormat('en-US', { timeZone: tz });
-    return true;
-  } catch {
-    return false;
-  }
-}
 
 /** Quita caracteres de control, normaliza Unicode (NFC) y colapsa espacios. */
 export function sanitizeTranscript(raw: string): string {
@@ -148,6 +141,14 @@ export const VoiceMatchedClientSchema = z.object({
   balance: z.string().regex(/^-?\d+\.\d{2}$/),
   /** Similitud 0..1 entre el nombre dictado y el cliente. */
   score: z.number().min(0).max(1),
+  /* Datos para que la UI no necesite una segunda petición (consulta de saldo,
+     recordatorio por WhatsApp, plazo propio del cliente al anotar un fío). */
+  phoneCountryCode: z.string().nullable(),
+  phoneNumber: z.string().nullable(),
+  status: debtStatusSchema,
+  oldestDueDate: isoDateSchema.nullable(),
+  /** Plazo propio del cliente (null = usa el del negocio). */
+  termDays: z.number().int().nullable(),
 });
 export type VoiceMatchedClient = z.output<typeof VoiceMatchedClientSchema>;
 
@@ -166,6 +167,11 @@ export const ParseVoiceResponseSchema = z.object({
   /** Mensaje legible para la UI cuando status !== 'OK'. */
   fallbackReason: z.string().nullable(),
   latencyMs: z.number().nonnegative(),
+  /**
+   * true si `parsed.dueDate` NO se dictó y se completó con el plazo por defecto:
+   * la UI no debe etiquetarlo como "Completado por IA" (y puede usar el plazo del cliente).
+   */
+  dueDateFromDefault: z.boolean(),
   /** Siempre true: el usuario debe confirmar manualmente (RF-05.4). */
   requiresConfirmation: z.literal(true),
 });

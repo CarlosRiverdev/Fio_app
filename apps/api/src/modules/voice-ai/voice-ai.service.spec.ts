@@ -93,6 +93,50 @@ describe('VoiceAiService.parse', () => {
 
       expect(res.parsed?.dueDate).toBe('2026-12-12');
       expect(res.parsed?.dueDaysOffset).toBeNull();
+      // La UI no debe etiquetar como "Completado por IA" una fecha que no se dictó.
+      expect(res.dueDateFromDefault).toBe(true);
+    });
+
+    it('CREATE_FIO con plazo dictado: dueDateFromDefault = false', async () => {
+      const { parse, extractIntent } = setup();
+      extractIntent.mockResolvedValue(llmOutput({ intent: 'CREATE_FIO', clientName: 'Pedro Ruiz', amount: '20', dueDaysOffset: 3 }));
+      const res = await parse({ transcript: 'Anótale 20 a Pedro Ruiz para 3 días' });
+      expect(res.parsed?.dueDate).toBe('2026-11-30');
+      expect(res.dueDateFromDefault).toBe(false);
+    });
+
+    it('candidatos enriquecidos: teléfono separado, estado, vencimiento y plazo (sin 2da petición en la UI)', async () => {
+      const business = makeBusiness({
+        alertDaysBeforeDue: 3,
+        clients: [
+          {
+            id: MARIA_ID,
+            name: 'María López',
+            phoneCountryCode: '+591',
+            phoneNumber: '70000001',
+            balance: decimal('1500.00'),
+            oldestDueDate: new Date('2026-11-20T00:00:00Z'),
+            termDays: 30,
+          },
+        ],
+      });
+      const { parse, extractIntent } = setup({ business });
+      extractIntent.mockResolvedValue(llmOutput({ intent: 'QUERY_BALANCE', clientName: 'María' }));
+      const res = await parse({ transcript: '¿Cuánto debe María?' });
+      expect(ParseVoiceResponseSchema.parse(res)).toEqual(res);
+      expect(res.matchedClients[0]).toEqual({
+        id: MARIA_ID,
+        name: 'María López',
+        phone: '+59170000001',
+        balance: '1500.00',
+        score: expect.any(Number),
+        phoneCountryCode: '+591',
+        phoneNumber: '70000001',
+        status: 'OVERDUE',
+        oldestDueDate: '2026-11-20',
+        termDays: 30,
+      });
+      expect(res.dueDateFromDefault).toBe(false);
     });
 
     it('REGISTER_PAYMENT: método de pago y monto con coma decimal normalizado sin redondeo', async () => {

@@ -76,6 +76,20 @@ enum TemplateKind {
   CUSTOM
 }
 
+/// Tono de plantilla de recordatorio (espejo de WhatsappTemplateTone en @fio/shared).
+enum WhatsappTemplateTone {
+  FRIENDLY
+  DUE_TODAY
+  URGENT
+}
+
+/// Tipo de alerta de cobranza (espejo de AlertType en @fio/shared).
+enum CollectionAlertType {
+  DUE_TODAY
+  OVERDUE
+  UPCOMING
+}
+
 enum BackupStatus {
   SUCCESS
   FAILED
@@ -86,31 +100,46 @@ enum BackupStatus {
 // -----------------------------------------------------------------------------
 
 model Business {
-  id        String  @id @default(uuid()) @db.Uuid
-  name      String  @db.VarChar(120)
-  ownerName String? @db.VarChar(120)
-  phone     String? @db.VarChar(20) // E.164
-  address   String? @db.VarChar(255)
-  currency  String  @default("COP") @db.Char(3) // ISO 4217
-  timezone  String  @default("America/Bogota") @db.VarChar(64)
-  locale    String  @default("es-CO") @db.VarChar(10)
+  id               String  @id @default(uuid()) @db.Uuid
+  name             String  @db.VarChar(120)
+  ownerName        String? @db.VarChar(120)
+  /// Logo comprimido en cliente (<= 256x256, <= 300 KB) como data URL
+  /// `data:image/(png|jpeg|webp);base64,...`. Etapa futura: mover a object storage.
+  logoUrl          String? @db.Text
+  /// Teléfono WhatsApp del negocio, mismo formato que Client: código + dígitos.
+  phoneCountryCode String? @db.VarChar(5) // ej. "+591"
+  phoneNumber      String? @db.VarChar(20) // sólo dígitos, sin código de país
+  address          String? @db.VarChar(255)
+  /// 'Bs.' | 'MXN' | 'USD' (ver CURRENCIES en @fio/shared)
+  currency         String  @default("Bs.") @db.Char(3)
+  timezone         String  @default("America/La_Paz") @db.VarChar(64)
+  locale           String  @default("es-BO") @db.VarChar(10)
 
   // Política de crédito por defecto
-  defaultCreditLimit Decimal @default(0) @db.Decimal(12, 2) // 0 = sin límite
-  defaultTermDays    Int     @default(15)
+  /// null = sin límite. Si existe, siempre > 0.
+  defaultCreditLimit Decimal? @db.Decimal(12, 2)
+  defaultTermDays    Int      @default(7)
 
-  // Configuración de alertas
-  alertsEnabled      Boolean @default(true)
-  alertDaysBeforeDue Int     @default(2)
-  alertLimitPercent  Int     @default(80) // avisar al alcanzar X% del límite
-  dailySummaryHour   Int? // 0-23, null = desactivado
+  // Configuración de alertas (RF-06.1)
+  /// Días de anticipación para marcar a un cliente como PENDING (RF-04.2) y alertas UPCOMING.
+  alertDaysBeforeDue       Int     @default(3)
+  alertLimitPercent        Int     @default(80) // avisar al alcanzar X% del límite
+  /// RF-06.1: generar alertas UPCOMING (próximos a vencer en alertDaysBeforeDue días).
+  notifyBeforeDue          Boolean @default(true)
+  /// RF-06.1: refresco/aviso diario de cuentas vencidas a la hora `dailyAlertTime`.
+  dailyOverdueAlertEnabled Boolean @default(true)
+  /// "HH:mm" en la zona horaria del negocio.
+  dailyAlertTime           String  @default("09:00") @db.VarChar(5)
 
-  // Respaldo Google Drive (OAuth 2.0). Token cifrado AES-256-GCM (iv:tag:cipher en base64).
-  googleAccountEmail    String?       @db.VarChar(254)
-  googleRefreshTokenEnc String?       @db.Text
-  googleDriveFolderId   String?       @db.VarChar(128)
-  lastBackupAt          DateTime?     @db.Timestamptz(3)
-  lastBackupStatus      BackupStatus?
+  // Respaldo Google Drive (RF-07.3, OAuth incremental con scope drive.file).
+  /// Refresh token cifrado AES-256-GCM (iv.tag.cipher en base64). NUNCA en texto plano.
+  driveRefreshTokenEnc String?       @db.Text
+  driveEmail           String?       @db.VarChar(254)
+  driveConnectedAt     DateTime?     @db.Timestamptz(3)
+  /// Carpeta "Fio App Backups" creada por la app (cache; se valida antes de subir).
+  driveFolderId        String?       @db.VarChar(128)
+  lastBackupAt         DateTime?     @db.Timestamptz(3)
+  lastBackupStatus     BackupStatus?
 
   isActive  Boolean  @default(true)
   createdAt DateTime @default(now()) @db.Timestamptz(3)
@@ -123,23 +152,35 @@ model Business {
   notifications Notification[]
   templates     WhatsappTemplate[]
   backups       BackupLog[]
+  alerts        CollectionAlert[]
+  reminderLogs  ReminderLog[]
 }
 
+/// Onboarding en 2 pasos (decisión): `businessId` es NULL hasta completar
+/// "Tu negocio en 20 segundos". `needsOnboarding = businessId IS NULL`; no se
+/// agrega un flag redundante que pueda desincronizarse. Ninguna tabla usa FK
+/// compuesta hacia User (Fio/Payment.createdBy apuntan sólo a User.id), y en
+/// PostgreSQL los NULL son distintos en @@unique([businessId, id]), así que el
+/// aislamiento multi-tenant no cambia.
 model User {
   id               String    @id @default(uuid()) @db.Uuid
-  businessId       String    @db.Uuid
+  businessId       String?   @db.Uuid
   name             String    @db.VarChar(120)
   email            String    @db.VarChar(254)
-  passwordHash     String    @db.VarChar(255) // Argon2id
+  /// `sub` de Google (OpenID Connect).
+  googleId         String?   @unique @db.VarChar(255)
+  avatarUrl        String?   @db.VarChar(1024)
+  /// Argon2id. NULL para cuentas creadas con Google (acceso sin contraseña).
+  passwordHash     String?   @db.VarChar(255)
   role             UserRole  @default(OWNER)
   isActive         Boolean   @default(true)
   lastLoginAt      DateTime? @db.Timestamptz(3)
-  /// Hash del refresh token vigente (rotación)
+  /// SHA-256 del refresh token vigente (rotación; NULL = sesión cerrada)
   refreshTokenHash String?   @db.VarChar(255)
   createdAt        DateTime  @default(now()) @db.Timestamptz(3)
   updatedAt        DateTime  @updatedAt @db.Timestamptz(3)
 
-  business Business  @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  business Business? @relation(fields: [businessId], references: [id], onDelete: Cascade)
   fios     Fio[]     @relation("FioCreatedBy")
   payments Payment[] @relation("PaymentCreatedBy")
 
@@ -177,16 +218,19 @@ model Client {
   createdAt DateTime @default(now()) @db.Timestamptz(3)
   updatedAt DateTime @updatedAt @db.Timestamptz(3)
 
-  business      Business       @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  business      Business          @relation(fields: [businessId], references: [id], onDelete: Cascade)
   fios          Fio[]
   payments      Payment[]
   notifications Notification[]
+  alerts        CollectionAlert[]
+  reminderLogs  ReminderLog[]
 
   @@unique([businessId, id]) // destino de FKs compuestas (aislamiento)
   @@unique([businessId, phoneCountryCode, phoneNumber])
   @@index([businessId, isActive, nameNormalized]) // listado/búsqueda
   @@index([businessId, isActive, balance(sort: Desc)]) // top deudores
   @@index([businessId, oldestDueDate]) // vencidos / por vencer
+  @@index([businessId, isActive, lastMovementAt(sort: Desc)]) // cuentas recientes (dashboard)
 }
 
 // -----------------------------------------------------------------------------
@@ -302,20 +346,66 @@ model Notification {
 }
 
 model WhatsappTemplate {
-  id         String       @id @default(uuid()) @db.Uuid
-  businessId String       @db.Uuid
+  id         String                @id @default(uuid()) @db.Uuid
+  businessId String                @db.Uuid
   kind       TemplateKind
-  name       String       @db.VarChar(80)
-  /// Placeholders: {{cliente}}, {{saldo}}, {{negocio}}, {{vencimiento}}
-  body       String       @db.Text
-  isDefault  Boolean      @default(false)
-  createdAt  DateTime     @default(now()) @db.Timestamptz(3)
-  updatedAt  DateTime     @updatedAt @db.Timestamptz(3)
+  /// Etapa 5: una plantilla por tono y negocio (null = plantilla libre legada).
+  tone       WhatsappTemplateTone?
+  name       String                @db.VarChar(80)
+  /// Placeholders: {cliente}, {negocio}, {monto}, {fecha}, {dias_retraso}
+  body       String                @db.Text
+  isDefault  Boolean               @default(false)
+  createdAt  DateTime              @default(now()) @db.Timestamptz(3)
+  updatedAt  DateTime              @updatedAt @db.Timestamptz(3)
 
   business Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
 
   @@unique([businessId, name])
+  @@unique([businessId, tone])
   @@index([businessId, kind])
+}
+
+/// Alerta de cobranza (RF-06.1). Se sincroniza de forma idempotente desde los
+/// fíos abiertos: una fila por (cliente, tipo, fecha de referencia). Cuando la
+/// condición deja de cumplirse (pagó, se desactivó, cambió la anticipación) se
+/// marca `resolvedAt` y deja de mostrarse; nunca se borra (auditoría ligera).
+model CollectionAlert {
+  id            String              @id @default(uuid()) @db.Uuid
+  businessId    String              @db.Uuid
+  clientId      String              @db.Uuid
+  type          CollectionAlertType
+  /// Vencimiento que originó la alerta (clave de idempotencia junto a cliente/tipo).
+  referenceDate DateTime            @db.Date
+  /// Monto vigente (se refresca en cada sincronización).
+  amount        Decimal             @db.Decimal(12, 2)
+  overdueDays   Int                 @default(0)
+  readAt        DateTime?           @db.Timestamptz(3)
+  resolvedAt    DateTime?           @db.Timestamptz(3)
+  createdAt     DateTime            @default(now()) @db.Timestamptz(3)
+  updatedAt     DateTime            @updatedAt @db.Timestamptz(3)
+
+  business Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  client   Client   @relation(fields: [businessId, clientId], references: [businessId, id], onDelete: Cascade)
+
+  @@unique([businessId, clientId, type, referenceDate])
+  @@index([businessId, resolvedAt, readAt]) // activas / no leídas (badge)
+}
+
+/// Bitácora ligera de recordatorios abiertos en WhatsApp (RF-06.3).
+model ReminderLog {
+  id             String               @id @default(uuid()) @db.Uuid
+  businessId     String               @db.Uuid
+  clientId       String               @db.Uuid
+  createdById    String?              @db.Uuid
+  tone           WhatsappTemplateTone
+  messagePreview String               @db.VarChar(1000)
+  createdAt      DateTime             @default(now()) @db.Timestamptz(3)
+
+  business Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  client   Client   @relation(fields: [businessId, clientId], references: [businessId, id], onDelete: Cascade)
+
+  @@index([businessId, clientId, createdAt(sort: Desc)])
+  @@index([businessId, createdAt(sort: Desc)])
 }
 
 // -----------------------------------------------------------------------------
@@ -323,13 +413,15 @@ model WhatsappTemplate {
 // -----------------------------------------------------------------------------
 
 model BackupLog {
-  id          String       @id @default(uuid()) @db.Uuid
-  businessId  String       @db.Uuid
-  status      BackupStatus
-  driveFileId String?      @db.VarChar(128)
-  sizeBytes   Int?
-  error       String?      @db.VarChar(500)
-  createdAt   DateTime     @default(now()) @db.Timestamptz(3)
+  id           String       @id @default(uuid()) @db.Uuid
+  businessId   String       @db.Uuid
+  status       BackupStatus
+  /// fio-backup-YYYY-MM-DD-HHmm.json
+  fileName     String?      @db.VarChar(120)
+  driveFileId  String?      @db.VarChar(128)
+  sizeBytes    Int?
+  errorMessage String?      @db.VarChar(500)
+  createdAt    DateTime     @default(now()) @db.Timestamptz(3)
 
   business Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
 

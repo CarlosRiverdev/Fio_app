@@ -11,6 +11,9 @@ export interface AuthenticatedRequest extends Request {
 /**
  * Verifica el access token (Bearer) y adjunta el payload a `req.user`.
  * El `businessId` del token es la ÚNICA fuente del tenant: nunca se toma del body.
+ * Un token con `businessId: null` (onboarding pendiente) es válido para rutas
+ * de usuario (/auth/me, /business/onboarding); las rutas de negocio lo rechazan
+ * con 403 a través de `@CurrentBusinessId()`.
  */
 @Injectable()
 export class JwtAuthGuard implements CanActivate {
@@ -28,8 +31,9 @@ export class JwtAuthGuard implements CanActivate {
     } catch {
       throw new UnauthorizedException('Token inválido o expirado');
     }
-    if (typeof payload?.businessId !== 'string' || typeof payload.sub !== 'string') {
-      throw new UnauthorizedException('Token sin negocio asociado');
+    const businessIdOk = payload?.businessId === null || typeof payload?.businessId === 'string';
+    if (typeof payload?.sub !== 'string' || !businessIdOk) {
+      throw new UnauthorizedException('Token inválido');
     }
     req.user = payload;
     return true;

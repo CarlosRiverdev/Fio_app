@@ -4,4 +4,9 @@ export const env = {
   otaManifestUrl: import.meta.env.VITE_OTA_MANIFEST_URL || '',
   /** Versión del bundle web, inyectada en build (CI usa el tag git). */
   appVersion: import.meta.env.VITE_APP_VERSION || '0.0.0-dev',
+  /**
+   * Muestra el enlace "Acceso de prueba" (POST /auth/dev-login) en /login.
+   * La barrera real es la API: responde 404 en production o sin AUTH_DEV_LOGIN_ENABLED.
+   */
+  devLogin: import.meta.env.VITE_DEV_LOGIN === 'true',
 } as const
