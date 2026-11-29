@@ -1,6 +1,6 @@
 import { useState, type FormEvent, type ReactNode } from 'react'
 import { Banknote, Check, CircleEllipsis, Coins, Info, Loader2, Phone, QrCode, ReceiptText, TriangleAlert, Wallet } from 'lucide-react'
-import { useNavigate, useParams } from 'react-router-dom'
+import { useLocation, useNavigate, useParams } from 'react-router-dom'
 import { toast } from 'sonner'
 import {
   CreatePaymentSchema,
@@ -20,6 +20,7 @@ import { StatusBadge } from '@/components/clients/StatusBadge'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { Skeleton } from '@/components/ui/skeleton'
 import { DetailLayout } from '@/components/layout/DetailLayout'
+import { AiFilledBadge } from '@/components/ledger/AiFilledBadge'
 import { useAuth } from '@/auth/auth-context'
 import { useClientStatement } from '@/hooks/use-client-statement'
 import { api, ApiError } from '@/lib/api-client'
@@ -27,6 +28,18 @@ import { newIdempotencyKey } from '@/lib/ids'
 import { cn } from '@/lib/utils'
 import { formatPhone } from '@/lib/whatsapp'
 
+
+/**
+ * Precarga opcional vía `navigate('/clients/:id/pay', { state: { prefill } })`
+ * (p. ej. el asistente de voz en la Etapa 4). Los campos en `aiFields` muestran
+ * "Completado por IA" hasta que el usuario los edita.
+ */
+export interface PaymentPrefill {
+  amount?: string
+  method?: PaymentMethod
+  voiceTranscript?: string
+  aiFields?: Array<'amount' | 'method'>
+}
 
 const AMOUNT_RE = /^\d{1,10}(\.\d{1,2})?$/
 const isValidAmount = (a: string) => AMOUNT_RE.test(a) && /[1-9]/.test(a)
@@ -38,8 +51,21 @@ export function RegisterPaymentPage() {
   const { business } = useAuth()
   const currency = business?.currency ?? 'Bs.'
   const { data, error, reload } = useClientStatement(id)
-  const [amount, setAmount] = useState('')
-  const [method, setMethod] = useState<PaymentMethod>(PaymentMethod.CASH)
+  const prefill = (useLocation().state as { prefill?: PaymentPrefill } | null)?.prefill
+  const [amount, setAmount] = useState(prefill?.amount ?? '')
+  const [method, setMethodState] = useState<PaymentMethod>(prefill?.method ?? PaymentMethod.CASH)
+  const [aiFields, setAiFields] = useState<ReadonlySet<'amount' | 'method'>>(() => new Set(prefill?.aiFields ?? []))
+  const humanEdited = (f: 'amount' | 'method') =>
+    setAiFields((s) => {
+      if (!s.has(f)) return s
+      const next = new Set(s)
+      next.delete(f)
+      return next
+    })
+  const setMethod = (m: PaymentMethod) => {
+    humanEdited('method')
+    setMethodState(m)
+  }
   const [confirmCredit, setConfirmCredit] = useState(false)
   const [saving, setSaving] = useState(false)
   // Una clave por sesión del formulario: reintentos/doble toque no duplican el abono.
@@ -72,6 +98,7 @@ export function RegisterPaymentPage() {
   const symbol = formatMoneyParts('0', currency)
 
   const setAmountValue = (v: string) => {
+    humanEdited('amount')
     setAmount(v)
     setConfirmCredit(false)
   }
@@ -85,7 +112,8 @@ export function RegisterPaymentPage() {
       method,
       allowCreditBalance: overpay && confirmCredit,
       idempotencyKey,
-      origin: 'MANUAL',
+      origin: prefill?.aiFields?.length ? 'AI_VOICE' : 'MANUAL',
+      voiceTranscript: prefill?.aiFields?.length ? prefill.voiceTranscript : undefined,
     })
     if (!parsed.success) return
     setSaving(true)
@@ -152,6 +180,7 @@ export function RegisterPaymentPage() {
         <section className="mt-6">
           <label htmlFor="pay-amount" className="mb-2 block text-[1.1rem] font-bold text-slate-900">
             Monto a abonar
+            <AiFilledBadge show={aiFields.has('amount')} />
           </label>
           <div className="flex h-20 items-center gap-3 rounded-2xl border-2 border-emerald-200 bg-card px-5 focus-within:border-primary/70">
             <span className="money text-2xl font-medium text-slate-500">{symbol.symbol}</span>
@@ -185,7 +214,10 @@ export function RegisterPaymentPage() {
         </section>
 
         <section className="mt-6">
-          <h3 className="mb-2 text-[1.1rem] font-bold text-slate-900">Método de pago</h3>
+          <h3 className="mb-2 text-[1.1rem] font-bold text-slate-900">
+            Método de pago
+            <AiFilledBadge show={aiFields.has('method')} />
+          </h3>
           <div role="radiogroup" aria-label="Método de pago" className="grid grid-cols-2 gap-3">
             <MethodCard value={PaymentMethod.CASH} current={method} onPick={setMethod} label="Efectivo" icon={<Banknote className="size-9" strokeWidth={1.5} />} />
             <MethodCard value={PaymentMethod.TRANSFER_QR} current={method} onPick={setMethod} label="Transferencia / QR" icon={<QrCode className="size-9" strokeWidth={1.5} />} />
