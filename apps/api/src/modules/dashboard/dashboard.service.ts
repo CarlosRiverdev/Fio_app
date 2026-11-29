@@ -9,8 +9,9 @@ import {
 } from '@fio/shared';
 import { Prisma } from '../../generated/prisma/client.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
+import { AlertsService } from '../alerts/alerts.service.js';
 import { activeClientsWhere } from '../ledger/client-filters.js';
-import { alertHorizon, dbDateToIso, isoToDbDate, loadLedgerContext, type LedgerContext } from '../ledger/ledger-context.js';
+import { dbDateToIso, isoToDbDate, loadLedgerContext, type LedgerContext } from '../ledger/ledger-context.js';
 
 /**
  * Panel principal (RF-02). Todo se agrega en PostgreSQL (RNF-02.3):
@@ -22,24 +23,25 @@ import { alertHorizon, dbDateToIso, isoToDbDate, loadLedgerContext, type LedgerC
  */
 @Injectable()
 export class DashboardService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly alerts: AlertsService,
+  ) {}
 
   async get(businessId: string, query: DashboardQuery, now = new Date()): Promise<DashboardResponse> {
     const ctx = await loadLedgerContext(this.prisma, businessId, now);
-    const [kpis, recentAccounts] = await Promise.all([this.kpis(businessId, ctx), this.recentAccounts(businessId, ctx, query)]);
+    const [kpis, recentAccounts] = await Promise.all([this.kpis(businessId, ctx, now), this.recentAccounts(businessId, ctx, query)]);
     return { kpis, recentAccounts };
   }
 
-  async kpis(businessId: string, ctx: LedgerContext): Promise<DashboardKpis> {
+  async kpis(businessId: string, ctx: LedgerContext, now = new Date()): Promise<DashboardKpis> {
     const today = isoToDbDate(ctx.today);
-    const horizon = isoToDbDate(alertHorizon(ctx));
-    const [[clients], [overdue]] = await Promise.all([
+    const [[clients], [overdue], unreadAlerts] = await Promise.all([
       // El saldo a favor (balance < 0) queda fuera de FILTER: nunca resta al total.
-      this.prisma.$queryRaw<{ total: string; with_debt: number; alerts: number }[]>`
+      this.prisma.$queryRaw<{ total: string; with_debt: number }[]>`
         SELECT
           COALESCE(SUM(balance) FILTER (WHERE balance > 0), 0)::text AS total,
-          COUNT(*) FILTER (WHERE balance > 0)::int AS with_debt,
-          COUNT(*) FILTER (WHERE balance > 0 AND "oldestDueDate" <= ${horizon}::date)::int AS alerts
+          COUNT(*) FILTER (WHERE balance > 0)::int AS with_debt
         FROM "Client"
         WHERE "businessId" = ${businessId}::uuid AND "isActive" = true`,
       // Sólo la porción vencida: pendiente de cada fío abierto con dueDate < hoy.
@@ -51,12 +53,15 @@ export class DashboardService {
           AND f.status = 'OPEN' AND f."voidedAt" IS NULL AND f.balance > 0
           AND f."dueDate" < ${today}::date
           AND c."isActive" = true`,
+      // Badge de la campana = alertas de cobranza activas NO leídas (RF-06.1):
+      // "Marcar leídas" en /alerts lo deja en 0.
+      this.alerts.syncAndCountUnread(businessId, now),
     ]);
     return {
       totalReceivable: new Prisma.Decimal(clients?.total ?? 0).toFixed(2),
       overdueAmount: new Prisma.Decimal(overdue?.overdue ?? 0).toFixed(2),
       clientsWithDebtCount: clients?.with_debt ?? 0,
-      alertsCount: clients?.alerts ?? 0,
+      alertsCount: unreadAlerts,
     };
   }
 

@@ -30,7 +30,7 @@ export const DashboardKpisSchema = z.object({
   /** SUM del pendiente de fíos abiertos, no anulados, con dueDate < hoy. */
   overdueAmount: z.string(),
   clientsWithDebtCount: z.number().int().min(0),
-  /** Clientes con saldo > 0 en estado OVERDUE o PENDING (badge de la campana). */
+  /** Alertas de cobranza activas NO leídas (badge de la campana, RF-06.1). */
   alertsCount: z.number().int().min(0),
 });
 export type DashboardKpis = z.infer<typeof DashboardKpisSchema>;
