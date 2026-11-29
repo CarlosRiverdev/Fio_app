@@ -20,6 +20,7 @@ import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover
 import { Skeleton } from '@/components/ui/skeleton'
 import { useAuth } from '@/auth/auth-context'
 import { api, ApiError } from '@/lib/api-client'
+import { onLedgerChanged } from '@/lib/ledger-events'
 import { amountColor } from '@/lib/client-display'
 import { buildReminderText } from '@/lib/reminder'
 import { cn } from '@/lib/utils'
@@ -47,6 +48,8 @@ export function HomePage() {
   const [sheet, setSheet] = useState<SheetKind>(null)
   const [tick, setTick] = useState(0)
   const reload = useCallback(() => setTick((t) => t + 1), [])
+  // Fíos/abonos guardados desde cualquier formulario (incluido el asistente de voz).
+  useEffect(() => onLedgerChanged(reload), [reload])
 
   // KPIs + cuentas en una sola petición. Se conserva el dato anterior mientras
   // recarga (búsqueda/filtro/nuevo fío): sin parpadeos ni saltos de layout.
@@ -246,7 +249,7 @@ export function HomePage() {
         )}
       </section>
 
-      <AnotarFioSheet open={sheet === 'fio'} onOpenChange={close} onSaved={reload} />
+      <AnotarFioSheet open={sheet === 'fio'} onOpenChange={close} />
       <DebtorsSheet
         open={sheet === 'pay'}
         onOpenChange={close}

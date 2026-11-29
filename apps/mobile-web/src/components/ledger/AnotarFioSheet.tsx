@@ -20,6 +20,7 @@ import { AiFilledBadge } from '@/components/ledger/AiFilledBadge'
 import { DueDatePicker } from '@/components/ledger/DueDatePicker'
 import { useAuth } from '@/auth/auth-context'
 import { api, ApiError } from '@/lib/api-client'
+import { emitLedgerChanged } from '@/lib/ledger-events'
 import { zodFieldErrors, type FieldErrors } from '@/lib/form-errors'
 import { newIdempotencyKey } from '@/lib/ids'
 import { cn } from '@/lib/utils'
@@ -164,6 +165,7 @@ function FioForm({
         toast.warning(`${res.client.name} superó su límite de crédito (saldo ${formatMoney(res.client.balance, currency)}).`)
       }
       onSaved?.(res)
+      emitLedgerChanged()
       setSaving(false)
       onClose()
       return
