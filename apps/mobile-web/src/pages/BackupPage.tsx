@@ -17,6 +17,7 @@ import { cn } from '@/lib/utils'
 const CALLBACK_ERRORS: Record<string, string> = {
   access_denied: 'Cancelaste la conexión con Google Drive.',
   no_refresh_token: 'Google no entregó un permiso permanente. Vuelve a intentarlo.',
+  scope_denied: 'Falta el permiso de Google Drive. Vuelve a conectar y deja marcada la casilla de Drive.',
   google_error: 'Google no respondió. Intenta de nuevo.',
 }
 
@@ -75,7 +76,8 @@ export function BackupPage() {
     if (busy) return
     setBusy('run')
     try {
-      const log = await api.post<BackupLogItem>('/backup/run')
+      // Snapshot + subida a Drive (+ despertar Render/Neon): más margen que el resto.
+      const log = await api.post<BackupLogItem>('/backup/run', undefined, { timeoutMs: 120_000 })
       toast.success(`Respaldo guardado en Drive (${formatSize(log.sizeBytes)})`)
     } catch (e) {
       if (e instanceof ApiError && (e.code === BackupErrorCode.DRIVE_RECONNECT_REQUIRED || e.code === BackupErrorCode.DRIVE_NOT_CONNECTED)) {

@@ -124,6 +124,8 @@ export const BackupErrorCode = {
   DRIVE_UPLOAD_FAILED: 'DRIVE_UPLOAD_FAILED',
   BACKUP_IN_PROGRESS: 'BACKUP_IN_PROGRESS',
   DRIVE_NOT_CONFIGURED: 'DRIVE_NOT_CONFIGURED',
+  /** Google no respondió a tiempo (red lenta o Drive caído): reintentar. */
+  DRIVE_TIMEOUT: 'DRIVE_TIMEOUT',
 } as const;
 export type BackupErrorCode = (typeof BackupErrorCode)[keyof typeof BackupErrorCode];
 

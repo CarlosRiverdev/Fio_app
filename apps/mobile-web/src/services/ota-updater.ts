@@ -37,6 +37,8 @@ export type OtaResult =
   | { status: 'error'; error: string }
 
 const FETCH_TIMEOUT_MS = 8000
+/** Tiempo mínimo en segundo plano antes de activar un bundle OTA descargado. */
+const APPLY_AFTER_BACKGROUND_MS = 10 * 60 * 1000
 const SEMVER_RE = /^\d+\.\d+\.\d+(?:[-+].*)?$/
 
 /** Compara semver simple (major.minor.patch). >0 si a>b. */
@@ -133,6 +135,11 @@ async function run(manifestUrl: string): Promise<OtaResult> {
         checksum: manifest.checksum,
       }))
 
+    // Por defecto Capgo activa el bundle "next" en CUANTO la app pasa a segundo
+    // plano: abrir el login de Google o el consentimiento de Drive (Custom Tabs)
+    // recargaba la WebView a mitad del flujo (la app "se cerraba" y el deep link
+    // de vuelta se perdía). Sólo se aplica tras > 10 min fuera de la app.
+    await CapacitorUpdater.setMultiDelay({ delayConditions: [{ kind: 'background', value: String(APPLY_AFTER_BACKGROUND_MS) }] })
     await CapacitorUpdater.next({ id: target.id })
     return { status: 'scheduled', version: manifest.version }
   } catch (e) {

@@ -1,6 +1,7 @@
 import {
   BadGatewayException,
   ConflictException,
+  GatewayTimeoutException,
   Inject,
   Injectable,
   Logger,
@@ -18,7 +19,7 @@ import {
 import { CryptoService } from '../../common/crypto/crypto.service.js';
 import type { Env } from '../../config/env.validation.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
-import { DRIVE_PROVIDER, DriveAuthError, type DriveProvider } from './drive.provider.js';
+import { DRIVE_PROVIDER, DriveAuthError, DriveTimeoutError, describeGoogleError, type DriveProvider } from './drive.provider.js';
 import { DriveStateService, type DriveStatePayload } from './drive-state.service.js';
 
 const LOG_SELECT = { id: true, status: true, fileName: true, driveFileId: true, sizeBytes: true, errorMessage: true, createdAt: true } as const;
@@ -91,15 +92,20 @@ export class BackupService {
     const user = await this.prisma.user.findFirst({ where: { id: st.userId, businessId: st.businessId, isActive: true }, select: { id: true } });
     if (!user) return this.returnUrl(st.platform, { error: 'google_error' });
     try {
-      const { refreshToken, email } = await this.drive.exchangeCode(code);
+      const { refreshToken, email, scopeGranted } = await this.drive.exchangeCode(code);
       if (!refreshToken) return this.returnUrl(st.platform, { error: 'no_refresh_token' });
+      // El usuario desmarcó el permiso de Drive: no se guarda un token que no sirve.
+      if (!scopeGranted) {
+        await this.drive.revoke(refreshToken);
+        return this.returnUrl(st.platform, { error: 'scope_denied' });
+      }
       await this.prisma.business.update({
         where: { id: st.businessId, isActive: true },
         data: { driveRefreshTokenEnc: this.crypto.encrypt(refreshToken), driveEmail: email, driveConnectedAt: now, driveFolderId: null },
       });
       return this.returnUrl(st.platform, { connected: '1' });
     } catch (e) {
-      this.logger.warn(`Callback de Drive falló: ${(e as Error).message}`);
+      this.logger.warn(`Callback de Drive falló: ${describeGoogleError(e)}`);
       return this.returnUrl(st.platform, { error: 'google_error' });
     }
   }
@@ -229,15 +235,27 @@ export class BackupService {
       return toLogItem(log);
     } catch (e) {
       const revoked = e instanceof DriveAuthError;
-      const message = revoked ? 'Google Drive revocó el acceso. Vuelve a conectar tu cuenta.' : 'No se pudo subir el respaldo a Google Drive.';
-      this.logger.warn(`Respaldo de ${businessId} falló: ${(e as Error).message}`);
-      await this.prisma.$transaction([
-        this.prisma.backupLog.create({ data: { businessId, status: 'FAILED', fileName, errorMessage: message, createdAt: now } }),
-        this.prisma.business.update({ where: { id: businessId }, data: { lastBackupStatus: 'FAILED' } }),
-      ]);
-      if (revoked) {
-        await this.clearDrive(businessId);
-        throw conflict(BackupErrorCode.DRIVE_RECONNECT_REQUIRED, message);
+      const timedOut = e instanceof DriveTimeoutError;
+      const message = revoked
+        ? 'Google Drive revocó el acceso. Vuelve a conectar tu cuenta.'
+        : timedOut
+          ? 'Google Drive tardó demasiado en responder.'
+          : 'No se pudo subir el respaldo a Google Drive.';
+      // Sin tokens ni contenido: sólo estado HTTP / código de Google.
+      this.logger.warn(`Respaldo de ${businessId} falló: ${describeGoogleError(e)}`);
+      // Registrar el fallo es best effort: si la BD también falla, no debe tapar el error real.
+      try {
+        await this.prisma.$transaction([
+          this.prisma.backupLog.create({ data: { businessId, status: 'FAILED', fileName, errorMessage: message, createdAt: now } }),
+          this.prisma.business.update({ where: { id: businessId }, data: { lastBackupStatus: 'FAILED' } }),
+        ]);
+        if (revoked) await this.clearDrive(businessId);
+      } catch (logErr) {
+        this.logger.error(`No se pudo registrar el fallo del respaldo de ${businessId}: ${(logErr as Error).message}`);
+      }
+      if (revoked) throw conflict(BackupErrorCode.DRIVE_RECONNECT_REQUIRED, message);
+      if (timedOut) {
+        throw new GatewayTimeoutException({ statusCode: 504, error: 'Gateway Timeout', code: BackupErrorCode.DRIVE_TIMEOUT, message: `${message} Intenta de nuevo.` });
       }
       throw new BadGatewayException({ statusCode: 502, error: 'Bad Gateway', code: BackupErrorCode.DRIVE_UPLOAD_FAILED, message: `${message} Intenta de nuevo.` });
     } finally {

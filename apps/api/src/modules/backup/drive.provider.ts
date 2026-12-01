@@ -11,6 +11,35 @@ export const DRIVE_FOLDER_NAME = 'Fio App Backups';
 /** Google rechazó el refresh token (revocado, expirado o de otra credencial): hay que reconectar. */
 export class DriveAuthError extends Error {}
 
+/** Google no respondió dentro de DRIVE_TIMEOUT_MS (no se reintenta en silencio). */
+export class DriveTimeoutError extends Error {}
+
+/** Tope por llamada a Google (token, carpeta, subida). Sin esto la petición podía quedar colgada. */
+export const DRIVE_TIMEOUT_MS = 30_000;
+
+/** Datos seguros para logs: estado HTTP y código de error de Google, nunca tokens ni cuerpos. */
+export function describeGoogleError(e: unknown): string {
+  const err = e as { code?: unknown; response?: { status?: number; data?: { error?: unknown } }; message?: string };
+  const raw = err?.response?.status ?? err?.code;
+  const status = typeof raw === 'number' || typeof raw === 'string' ? raw : null;
+  const data = err?.response?.data?.error;
+  const reason = typeof data === 'string' ? data : (data as { status?: string } | undefined)?.status;
+  return [status !== null ? `HTTP ${status}` : null, reason ?? null, (err?.message ?? String(e)).slice(0, 200)].filter(Boolean).join(' · ');
+}
+
+/** Corta una promesa colgada (p. ej. refresco del token sin respuesta). */
+async function withTimeout<T>(p: Promise<T>, label: string, ms = DRIVE_TIMEOUT_MS): Promise<T> {
+  let timer: NodeJS.Timeout | undefined;
+  const t = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new DriveTimeoutError(`${label}: Google no respondió en ${ms} ms`)), ms);
+  });
+  try {
+    return await Promise.race([p, t]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 export interface DriveUploadResult {
   id: string;
   sizeBytes: number;
@@ -23,8 +52,8 @@ export interface DriveUploadResult {
 export interface DriveProvider {
   isConfigured(): boolean;
   buildAuthUrl(state: string): string;
-  /** Canjea el `code` del callback; devuelve el refresh token y el email de la cuenta. */
-  exchangeCode(code: string): Promise<{ refreshToken: string | null; email: string | null }>;
+  /** Canjea el `code` del callback; devuelve el refresh token, el email y si se concedió el scope de Drive. */
+  exchangeCode(code: string): Promise<{ refreshToken: string | null; email: string | null; scopeGranted: boolean }>;
   /** Devuelve la carpeta de respaldos (reutiliza `knownFolderId` si sigue existiendo). */
   ensureFolder(refreshToken: string, knownFolderId: string | null): Promise<string>;
   upload(refreshToken: string, folderId: string, fileName: string, content: Buffer): Promise<DriveUploadResult>;
@@ -39,9 +68,39 @@ export function resolveDriveRedirectUri(env: { GOOGLE_DRIVE_REDIRECT_URI?: strin
   return env.GOOGLE_DRIVE_REDIRECT_URI ?? new URL('/api/backup/google/callback', env.GOOGLE_AUTH_REDIRECT_URI).toString();
 }
 
-function isInvalidGrant(e: unknown): boolean {
-  const err = e as { response?: { data?: { error?: string } }; message?: string; code?: number | string };
-  return err?.response?.data?.error === 'invalid_grant' || /invalid_grant|unauthorized_client/i.test(err?.message ?? '') || err?.code === 401;
+/**
+ * Errores que sólo se arreglan reconectando: refresh token revocado/expirado
+ * (invalid_grant), 401, o 403 por permisos insuficientes (el usuario desmarcó
+ * "ver y administrar archivos de Drive" en la pantalla de consentimiento).
+ */
+export function isReconnectRequired(e: unknown): boolean {
+  const err = e as {
+    response?: { status?: number; data?: { error?: unknown } };
+    errors?: Array<{ reason?: string }>;
+    message?: string;
+    code?: number | string;
+  };
+  const status = err?.response?.status ?? (typeof err?.code === 'number' ? err.code : Number(err?.code));
+  const data = err?.response?.data?.error;
+  const msg = err?.message ?? '';
+  if (data === 'invalid_grant' || data === 'unauthorized_client') return true;
+  if (/invalid_grant|unauthorized_client/i.test(msg)) return true;
+  if (status === 401) return true;
+  const scopeProblem =
+    /insufficient (authentication scopes|permission)|ACCESS_TOKEN_SCOPE_INSUFFICIENT/i.test(msg) ||
+    (err?.errors ?? []).some((x) => x.reason === 'insufficientPermissions');
+  return status === 403 && scopeProblem;
+}
+
+/** Envuelve una llamada a Google: timeout + traducción a errores del dominio. */
+async function call<T>(label: string, fn: () => Promise<T>): Promise<T> {
+  try {
+    return await withTimeout(fn(), label);
+  } catch (e) {
+    if (e instanceof DriveTimeoutError || e instanceof DriveAuthError) throw e;
+    if (isReconnectRequired(e)) throw new DriveAuthError(`${label}: ${describeGoogleError(e)}`);
+    throw e;
+  }
 }
 
 /** Implementación real con googleapis (Drive API v3). */
@@ -80,68 +139,74 @@ export class GoogleDriveProvider implements DriveProvider {
     });
   }
 
-  async exchangeCode(code: string): Promise<{ refreshToken: string | null; email: string | null }> {
+  async exchangeCode(code: string): Promise<{ refreshToken: string | null; email: string | null; scopeGranted: boolean }> {
     const auth = this.client();
-    const { tokens } = await auth.getToken(code);
+    const { tokens } = await call('getToken', () => auth.getToken(code));
     auth.setCredentials(tokens);
+    // Con el consentimiento granular de Google el usuario puede desmarcar Drive:
+    // sin ese scope cada respaldo fallaría con 403, así que se detecta aquí.
+    const scopeGranted = (tokens.scope ?? '').split(/\s+/).some((s) => DRIVE_SCOPES.includes(s));
     let email: string | null = null;
     try {
-      const about = await google.drive({ version: 'v3', auth }).about.get({ fields: 'user(emailAddress)' });
+      const about = await withTimeout(google.drive({ version: 'v3', auth }).about.get({ fields: 'user(emailAddress)' }), 'about');
       email = about.data.user?.emailAddress ?? null;
     } catch {
       /* el email es informativo: no bloquea la conexión */
     }
-    return { refreshToken: tokens.refresh_token ?? null, email };
+    return { refreshToken: tokens.refresh_token ?? null, email, scopeGranted };
   }
 
   async ensureFolder(refreshToken: string, knownFolderId: string | null): Promise<string> {
     const drive = this.drive(refreshToken);
-    try {
-      if (knownFolderId) {
-        try {
-          const f = await drive.files.get({ fileId: knownFolderId, fields: 'id, trashed' });
-          if (f.data.id && !f.data.trashed) return f.data.id;
-        } catch (e) {
-          if (isInvalidGrant(e)) throw e;
-          /* la carpeta fue borrada: se busca/crea de nuevo */
-        }
+    if (knownFolderId) {
+      try {
+        const f = await call('files.get', () => drive.files.get({ fileId: knownFolderId, fields: 'id, trashed' }));
+        if (f.data.id && !f.data.trashed) return f.data.id;
+      } catch (e) {
+        if (e instanceof DriveAuthError || e instanceof DriveTimeoutError) throw e;
+        /* la carpeta fue borrada (404): se busca/crea de nuevo */
       }
-      const found = await drive.files.list({
+    }
+    const found = await call('files.list', () =>
+      drive.files.list({
         q: `name = '${DRIVE_FOLDER_NAME}' and mimeType = 'application/vnd.google-apps.folder' and trashed = false`,
         fields: 'files(id)',
         spaces: 'drive',
         pageSize: 1,
-      });
-      const existing = found.data.files?.[0]?.id;
-      if (existing) return existing;
-      const created = await drive.files.create({
+      }),
+    );
+    const existing = found.data.files?.[0]?.id;
+    if (existing) return existing;
+    const created = await call('files.create(folder)', () =>
+      drive.files.create({
         requestBody: { name: DRIVE_FOLDER_NAME, mimeType: 'application/vnd.google-apps.folder' },
         fields: 'id',
-      });
-      return created.data.id!;
-    } catch (e) {
-      if (isInvalidGrant(e)) throw new DriveAuthError('Google revocó el acceso a Drive');
-      throw e;
-    }
+      }),
+    );
+    if (!created.data.id) throw new Error('Drive no devolvió el id de la carpeta');
+    return created.data.id;
   }
 
+  /**
+   * Cada respaldo es un archivo NUEVO con fecha y hora en el nombre (historial),
+   * no se sobrescribe el anterior. Subida simple (multipart): el snapshot es JSON
+   * pequeño (KB), muy por debajo del límite de 5 MB de uploadType=multipart.
+   */
   async upload(refreshToken: string, folderId: string, fileName: string, content: Buffer): Promise<DriveUploadResult> {
-    try {
-      const res = await this.drive(refreshToken).files.create({
+    const res = await call('files.create(backup)', () =>
+      this.drive(refreshToken).files.create({
         requestBody: { name: fileName, parents: [folderId], mimeType: 'application/json' },
-        media: { mimeType: 'application/json', body: Readable.from(content) },
+        media: { mimeType: 'application/json', body: Readable.from([content]) },
         fields: 'id, size',
-      });
-      return { id: res.data.id!, sizeBytes: Number(res.data.size ?? content.length) };
-    } catch (e) {
-      if (isInvalidGrant(e)) throw new DriveAuthError('Google revocó el acceso a Drive');
-      throw e;
-    }
+      }),
+    );
+    if (!res.data.id) throw new Error('Drive no devolvió el id del archivo');
+    return { id: res.data.id, sizeBytes: Number(res.data.size ?? content.length) };
   }
 
   async revoke(refreshToken: string): Promise<void> {
     try {
-      await this.client().revokeToken(refreshToken);
+      await withTimeout(this.client().revokeToken(refreshToken), 'revokeToken', 10_000);
     } catch {
       /* best effort: el token se borra de la BD igualmente */
     }

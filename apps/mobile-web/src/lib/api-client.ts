@@ -26,6 +26,13 @@ export function onSessionEvent(type: SessionEvent, cb: () => void): () => void {
 }
 const emit = (type: SessionEvent) => sessionEvents.dispatchEvent(new Event(type))
 
+/**
+ * Tope por petición. Generoso a propósito: Render (plan free) tarda ~30-60 s en
+ * despertar y Neon unos segundos más. Sin tope, una respuesta perdida dejaba la
+ * pantalla cargando para siempre.
+ */
+export const DEFAULT_TIMEOUT_MS = 60_000
+
 interface RequestOptions {
   method?: 'GET' | 'POST' | 'PATCH' | 'PUT' | 'DELETE'
   body?: unknown
@@ -34,6 +41,8 @@ interface RequestOptions {
   signal?: AbortSignal
   /** true = devuelve el Response crudo (descargas binarias). */
   raw?: boolean
+  /** Tope hasta recibir la respuesta (cabeceras). Por defecto DEFAULT_TIMEOUT_MS. */
+  timeoutMs?: number
 }
 
 /**
@@ -53,11 +62,11 @@ async function doRefresh(): Promise<boolean> {
   const tokens = sessionStore.get()
   if (!tokens) return false
   try {
-    const res = await fetch(`${env.apiUrl}/auth/refresh`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ refreshToken: tokens.refreshToken }),
-    })
+    const res = await fetchWithTimeout(
+      `${env.apiUrl}/auth/refresh`,
+      { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ refreshToken: tokens.refreshToken }) },
+      DEFAULT_TIMEOUT_MS,
+    )
     if (!res.ok) {
       // Sólo un rechazo explícito invalida la sesión; un error de red no.
       if (res.status === 401 || res.status === 400 || res.status === 403) {
@@ -74,16 +83,41 @@ async function doRefresh(): Promise<boolean> {
   }
 }
 
+/** Timeout propio: se distingue de una cancelación hecha por quien llama. */
+class RequestTimeout extends Error {}
+
+/** fetch con timeout que respeta también la señal de cancelación de quien llama. */
+async function fetchWithTimeout(url: string, init: RequestInit, timeoutMs: number, outer?: AbortSignal): Promise<Response> {
+  const ctrl = new AbortController()
+  let timedOut = false
+  const timer = setTimeout(() => {
+    timedOut = true
+    ctrl.abort()
+  }, timeoutMs)
+  const onOuterAbort = () => ctrl.abort()
+  if (outer?.aborted) ctrl.abort()
+  else outer?.addEventListener('abort', onOuterAbort, { once: true })
+  try {
+    return await fetch(url, { ...init, signal: ctrl.signal })
+  } catch (e) {
+    if (timedOut) throw new RequestTimeout()
+    throw e
+  } finally {
+    clearTimeout(timer)
+    outer?.removeEventListener('abort', onOuterAbort)
+  }
+}
+
 async function send(path: string, opts: RequestOptions, accessToken?: string): Promise<Response> {
   const headers: Record<string, string> = { Accept: 'application/json' }
   if (opts.body !== undefined) headers['Content-Type'] = 'application/json'
   if (accessToken) headers.Authorization = `Bearer ${accessToken}`
-  return fetch(`${env.apiUrl}${path}`, {
-    method: opts.method ?? 'GET',
-    headers,
-    body: opts.body === undefined ? undefined : JSON.stringify(opts.body),
-    signal: opts.signal,
-  })
+  return fetchWithTimeout(
+    `${env.apiUrl}${path}`,
+    { method: opts.method ?? 'GET', headers, body: opts.body === undefined ? undefined : JSON.stringify(opts.body) },
+    opts.timeoutMs ?? DEFAULT_TIMEOUT_MS,
+    opts.signal,
+  )
 }
 
 async function toApiError(res: Response): Promise<ApiError> {
@@ -117,6 +151,8 @@ export async function apiRequest<T>(path: string, opts: RequestOptions = {}): Pr
     }
   } catch (e) {
     if (e instanceof ApiError || (e instanceof DOMException && e.name === 'AbortError')) throw e
+    // Un timeout NO es "sesión inválida": no se toca el almacenamiento de tokens.
+    if (e instanceof RequestTimeout) throw new ApiError(0, 'El servidor tardó demasiado en responder. Intenta de nuevo.', [], 'TIMEOUT')
     throw new ApiError(0, 'Sin conexión con el servidor')
   }
 
