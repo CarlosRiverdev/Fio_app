@@ -1,0 +1,17 @@
+# node_modules de cualquier nivel (pnpm usa symlinks del host que pisarían los de la imagen)
+**/node_modules
+.git
+.neon
+.idea
+
+# Secretos: las variables se inyectan en runtime, nunca en la imagen
+**/.env
+**/.env.*
+
+apps/mobile-web
+
+# Artefactos de build: se regeneran dentro de la imagen.
+# *.tsbuildinfo obsoleto hace que tsc incremental no emita dist/.
+**/dist
+**/*.tsbuildinfo
+apps/api/src/generated
