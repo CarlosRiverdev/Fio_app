@@ -27,17 +27,46 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+        with:
+          # Tags necesarios para derivar la versión base en ejecuciones manuales.
+          fetch-depth: 0
 
-      - name: Versión desde el tag
+      - name: Calcular versión
         id: ver
         run: |
-          TAG="${GITHUB_REF_NAME}"
-          VERSION="${TAG#v}"
-          IFS='.' read -r MA MI PA <<< "${VERSION%%[-+]*}"
+          if [[ "$GITHUB_REF" == refs/tags/* ]]; then
+            # Release por tag (comportamiento original): vX.Y.Z -> X*10000 + Y*100 + Z
+            TAG="${GITHUB_REF_NAME}"
+            VERSION="${TAG#v}"
+            IFS='.' read -r MA MI PA <<< "${VERSION%%[-+]*}"
+            CODE=$((MA * 10000 + MI * 100 + PA))
+            LABEL="$TAG"
+          else
+            # Ejecución manual (workflow_dispatch): base = último tag vX.Y.Z (o package.json).
+            BASE_TAG=$(git tag --list 'v[0-9]*.[0-9]*.[0-9]*' --sort=-v:refname | head -n1)
+            if [ -n "$BASE_TAG" ]; then
+              BASE="${BASE_TAG#v}"
+            else
+              BASE=$(jq -r .version apps/mobile-web/package.json)
+            fi
+            IFS='.' read -r MA MI PA <<< "${BASE%%[-+]*}"
+            # Mismo versionCode que el último release: se instala como actualización sobre él
+            # (Android rechaza downgrades) y el próximo tag lo vuelve a superar.
+            CODE=$((10#${MA:-0} * 10000 + 10#${MI:-0} * 100 + 10#${PA:-0}))
+            VERSION="${BASE}-manual.${GITHUB_RUN_NUMBER}"
+            TAG=""
+            LABEL="v${VERSION}"
+          fi
+          if ! [[ "$CODE" =~ ^[0-9]+$ ]] || [ "$CODE" -lt 1 ]; then
+            echo "::warning::versionCode calculado inválido ($CODE); se usa run_number"
+            CODE="${GITHUB_RUN_NUMBER}"
+          fi
+          echo "Versión: $VERSION | versionCode: $CODE | etiqueta: $LABEL"
           {
             echo "tag=$TAG"
+            echo "label=$LABEL"
             echo "version=$VERSION"
-            echo "code=$((MA * 10000 + MI * 100 + PA))"
+            echo "code=$CODE"
           } >> "$GITHUB_OUTPUT"
 
       - name: Setup pnpm
@@ -70,11 +99,12 @@ jobs:
         id: bundle
         run: |
           mkdir -p release
-          ZIP="bundle-${{ steps.ver.outputs.tag }}.zip"
+          ZIP="bundle-${{ steps.ver.outputs.label }}.zip"
           # index.html debe quedar en la raíz del zip
           (cd apps/mobile-web/dist && zip -qr "$GITHUB_WORKSPACE/release/$ZIP" .)
           SHA=$(sha256sum "release/$ZIP" | cut -d' ' -f1)
-          URL="https://github.com/${{ github.repository }}/releases/download/${{ steps.ver.outputs.tag }}/$ZIP"
+          # En ejecuciones manuales no hay release: el manifest es sólo informativo (artifact).
+          URL="https://github.com/${{ github.repository }}/releases/download/${{ steps.ver.outputs.label }}/$ZIP"
           jq -n \
             --arg version "${{ steps.ver.outputs.version }}" \
             --arg url "$URL" \
@@ -131,13 +161,26 @@ jobs:
           # Verifica firma (v2/v3) con apksigner del Android SDK del runner
           APKSIGNER=$(find "$ANDROID_HOME/build-tools" -maxdepth 2 -name apksigner | sort -V | tail -1)
           "$APKSIGNER" verify --verbose --print-certs "$APK" | grep -E "Verified using|Signer #1 certificate DN"
-          cp "$APK" "$GITHUB_WORKSPACE/release/fio-app-${{ steps.ver.outputs.tag }}.apk"
+          cp "$APK" "$GITHUB_WORKSPACE/release/fio-app-${{ steps.ver.outputs.label }}.apk"
 
       - name: Limpiar keystore
         if: always()
         run: rm -f "$RUNNER_TEMP/release.keystore"
 
+      - name: Subir APK y bundle como artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: fio-app-${{ steps.ver.outputs.label }}
+          path: |
+            release/fio-app-${{ steps.ver.outputs.label }}.apk
+            release/${{ steps.bundle.outputs.zip }}
+            release/manifest.json
+          if-no-files-found: error
+          retention-days: 30
+
       - name: Publicar GitHub Release
+        # Sólo en tags: una ejecución manual desde una rama no crea releases.
+        if: startsWith(github.ref, 'refs/tags/')
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ steps.ver.outputs.tag }}
@@ -145,6 +188,6 @@ jobs:
           generate_release_notes: true
           make_latest: true
           files: |
-            release/fio-app-${{ steps.ver.outputs.tag }}.apk
+            release/fio-app-${{ steps.ver.outputs.label }}.apk
             release/${{ steps.bundle.outputs.zip }}
             release/manifest.json

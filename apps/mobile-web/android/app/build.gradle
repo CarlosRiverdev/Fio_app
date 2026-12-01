@@ -7,10 +7,15 @@ android {
         applicationId "com.fioapp.app"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        // CI inyecta -PversionCode / -PversionName desde el tag git (vX.Y.Z).
+        // CI inyecta -PversionCode / -PversionName (tag vX.Y.Z, o último tag + "-manual.N" en workflow_dispatch).
         // Asignación explícita: `versionCode (x).toInteger()` en Groovy se evalúa como
         // `versionCode(x).toInteger()` (setter con String) -> "Value is null".
-        versionCode = Integer.parseInt((project.findProperty("versionCode") ?: "1").toString())
+        def versionCodeProp = (project.findProperty("versionCode") ?: "1").toString()
+        if (!versionCodeProp.isInteger() || versionCodeProp.toInteger() < 1) {
+            // Falla temprano y claro (antes: "versionCode is set to 0" a mitad del build).
+            throw new GradleException("versionCode debe ser un entero >= 1 (recibido: '${versionCodeProp}')")
+        }
+        versionCode = versionCodeProp.toInteger()
         versionName = (project.findProperty("versionName") ?: "0.1.0").toString()
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
