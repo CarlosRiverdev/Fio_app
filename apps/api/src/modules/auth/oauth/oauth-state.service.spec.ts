@@ -54,3 +54,16 @@ describe('OAuthStateService (CSRF del flujo Google)', () => {
     expect(() => svc.verify(state, nonce, now + OAUTH_STATE_TTL_MS + 1)).toThrow(BadRequestException);
   });
 });
+
+describe('normalizeApiBaseUrl (VITE_API_URL del frontend)', () => {
+  it.each([
+    ['https://fio-app.onrender.com', 'https://fio-app.onrender.com/api'],
+    ['https://fio-app.onrender.com/', 'https://fio-app.onrender.com/api'],
+    ['https://fio-app.onrender.com/api', 'https://fio-app.onrender.com/api'],
+    ['https://fio-app.onrender.com/api/', 'https://fio-app.onrender.com/api'],
+    ['  http://localhost:3000/api  ', 'http://localhost:3000/api'],
+  ])('%s -> %s (nunca falta ni se duplica /api)', async (raw, expected) => {
+    const { normalizeApiBaseUrl } = await import('@fio/shared');
+    expect(normalizeApiBaseUrl(raw)).toBe(expected);
+  });
+});

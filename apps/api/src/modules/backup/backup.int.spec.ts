@@ -5,7 +5,7 @@
  */
 import 'dotenv/config';
 import { randomUUID } from 'node:crypto';
-import { BadGatewayException, BadRequestException, ConflictException } from '@nestjs/common';
+import { BadGatewayException, BadRequestException, ConflictException, GatewayTimeoutException } from '@nestjs/common';
 import type { ConfigService } from '@nestjs/config';
 import { CreateClientSchema, CreateFioSchema } from '@fio/shared';
 import { CryptoService } from '../../common/crypto/crypto.service.js';
@@ -13,7 +13,7 @@ import { PrismaService } from '../../prisma/prisma.service.js';
 import { ClientsService } from '../clients/clients.service.js';
 import { AccountLedgerService } from '../ledger/account-ledger.service.js';
 import { BackupService } from './backup.service.js';
-import { DriveAuthError, type DriveProvider } from './drive.provider.js';
+import { DriveAuthError, DriveTimeoutError, type DriveProvider } from './drive.provider.js';
 import { DriveStateService } from './drive-state.service.js';
 
 const env: Record<string, string> = {
@@ -44,7 +44,7 @@ function mockDrive(): DriveMock {
   return {
     isConfigured: vi.fn(() => true),
     buildAuthUrl: vi.fn((state: string) => `https://accounts.google.com/o/oauth2/v2/auth?scope=drive.file&state=${state}`),
-    exchangeCode: vi.fn(async () => ({ refreshToken: REFRESH, email: 'pepe@gmail.com' })),
+    exchangeCode: vi.fn(async () => ({ refreshToken: REFRESH, email: 'pepe@gmail.com', scopeGranted: true })),
     ensureFolder: vi.fn(async () => 'folder-123'),
     upload: vi.fn(async (_t: string, _f: string, _n: string, content: Buffer) => ({ id: 'file-abc', sizeBytes: content.length })),
     revoke: vi.fn(async () => undefined),
@@ -183,5 +183,58 @@ describe.skipIf(!dbUp)('BackupService (PostgreSQL + Drive mock)', () => {
     const state = new URL(svc.connectUrl(ids.businessId, ids.userId, 'web').url).searchParams.get('state');
     expect(await svc.handleCallback(state, undefined, 'access_denied')).toBe('http://localhost:5173/settings/backup?error=access_denied');
     expect(drive.exchangeCode).not.toHaveBeenCalled();
+  });
+
+  it('con un respaldo YA existente en Drive, el siguiente reutiliza la carpeta y crea otro archivo (no sobrescribe)', async () => {
+    const ids = await setup('Segundo respaldo');
+    const drive = mockDrive();
+    drive.upload.mockResolvedValueOnce({ id: 'file-1', sizeBytes: 10 }).mockResolvedValueOnce({ id: 'file-2', sizeBytes: 11 });
+    const svc = service(drive);
+    await connect(svc, ids);
+    const first = await svc.run(ids.businessId, new Date('2026-12-01T12:00:00Z'));
+    const second = await svc.run(ids.businessId, new Date('2026-12-01T12:05:00Z'));
+    expect([first.driveFileId, second.driveFileId]).toEqual(['file-1', 'file-2']);
+    expect(first.fileName).not.toBe(second.fileName);
+    // 1ª vez sin carpeta conocida; 2ª vez con la carpeta guardada del primer respaldo.
+    expect(drive.ensureFolder.mock.calls.map((c) => c[1])).toEqual([null, 'folder-123']);
+    const st = await svc.status(ids.businessId);
+    expect(st.connected).toBe(true);
+    expect(st.logs.filter((l) => l.status === 'SUCCESS')).toHaveLength(2);
+  });
+
+  it('reconectar con un respaldo previo funciona: guarda el token nuevo y el próximo respaldo sube', async () => {
+    const ids = await setup('Reconexión');
+    const drive = mockDrive();
+    const svc = service(drive);
+    await connect(svc, ids);
+    await svc.run(ids.businessId);
+    drive.exchangeCode.mockResolvedValueOnce({ refreshToken: '1//token-nuevo', email: 'pepe@gmail.com', scopeGranted: true });
+    expect(await connect(svc, ids)).toContain('connected=1');
+    await svc.run(ids.businessId);
+    expect(drive.upload.mock.calls.at(-1)![0]).toBe('1//token-nuevo');
+  });
+
+  it('si el usuario desmarca el permiso de Drive: redirige con scope_denied, revoca y NO guarda el token', async () => {
+    const ids = await setup('Sin scope');
+    const drive = mockDrive();
+    drive.exchangeCode.mockResolvedValueOnce({ refreshToken: REFRESH, email: null, scopeGranted: false });
+    const svc = service(drive);
+    expect(await connect(svc, ids)).toBe('http://localhost:5173/settings/backup?error=scope_denied');
+    expect(drive.revoke).toHaveBeenCalledWith(REFRESH);
+    expect((await svc.status(ids.businessId)).connected).toBe(false);
+  });
+
+  it('timeout de Google: FAILED + 504 DRIVE_TIMEOUT y la cuenta sigue conectada', async () => {
+    const ids = await setup('Timeout');
+    const drive = mockDrive();
+    drive.upload.mockRejectedValueOnce(new DriveTimeoutError('files.create(backup): Google no respondió en 30000 ms'));
+    const svc = service(drive);
+    await connect(svc, ids);
+    const err = await svc.run(ids.businessId).catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(GatewayTimeoutException);
+    expect((err as GatewayTimeoutException).getResponse()).toMatchObject({ code: 'DRIVE_TIMEOUT' });
+    const st = await svc.status(ids.businessId);
+    expect(st.connected).toBe(true);
+    expect(st.lastBackup?.status).toBe('FAILED');
   });
 });

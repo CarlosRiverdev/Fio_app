@@ -59,3 +59,14 @@ export const AuthSessionResponseSchema = AuthMeResponseSchema.extend({
   refreshToken: z.string(),
 });
 export type AuthSessionResponse = z.infer<typeof AuthSessionResponseSchema>;
+
+/**
+ * Base de la API siempre terminada en "/api" y sin "/" final, venga como venga
+ * VITE_API_URL: "https://x.onrender.com", ".../api" o ".../api/" -> "https://x.onrender.com/api".
+ * La API usa setGlobalPrefix('api'): sin este prefijo las rutas dan "Cannot GET /auth/google".
+ */
+export function normalizeApiBaseUrl(raw: string): string {
+  const trimmed = raw.trim().replace(/\/+$/, '');
+  if (!trimmed) return trimmed;
+  return /\/api$/i.test(trimmed) ? trimmed : `${trimmed}/api`;
+}

@@ -5,6 +5,16 @@ import type { NestExpressApplication } from '@nestjs/platform-express';
 import { AppModule } from './app.module.js';
 import type { Env } from './config/env.validation.js';
 
+/**
+ * Red de seguridad: en Node >= 15 una promesa rechazada sin capturar termina el
+ * proceso. En Render eso reinicia el servicio y, mientras tanto, el proxy
+ * responde sin cabeceras CORS (la app lo ve como "sin conexión"). Se registra
+ * y se sigue atendiendo; los errores de cada petición ya los maneja Nest.
+ */
+process.on('unhandledRejection', (reason) => {
+  Logger.error(`Promesa rechazada sin capturar: ${reason instanceof Error ? reason.stack ?? reason.message : String(reason)}`, 'Process');
+});
+
 async function bootstrap() {
   const app = await NestFactory.create<NestExpressApplication>(AppModule);
   const config = app.get<ConfigService<Env, true>>(ConfigService);
