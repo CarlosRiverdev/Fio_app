@@ -5,6 +5,7 @@ import { ScheduleModule } from '@nestjs/schedule';
 import { CryptoModule } from './common/crypto/crypto.module.js';
 import { validateEnv } from './config/env.validation.js';
 import { HealthController } from './health/health.controller.js';
+import { PingController } from './health/ping.controller.js';
 import { AlertsModule } from './modules/alerts/alerts.module.js';
 import { AuthModule } from './modules/auth/auth.module.js';
 import { BusinessModule } from './modules/business/business.module.js';
@@ -44,6 +45,6 @@ import { PrismaModule } from './prisma/prisma.module.js';
     ReportsModule,
     BackupModule,
   ],
-  controllers: [HealthController],
+  controllers: [HealthController, PingController],
 })
 export class AppModule {}
